@@ -2,24 +2,68 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   font-family: system-ui, -apple-system, sans-serif;
   background: #121212;
   color: #eee;
   max-width: 640px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
 }
 
 h1 {
-  font-size: 1.3rem;
-  text-align: center;
+  font-size: clamp(1.1rem, 4vw, 1.3rem);
+  margin: 0;
+}
+
+.lang-toggle {
+  flex-shrink: 0;
+  padding: 0.4rem 0.8rem;
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .tabs {
   display: flex;
   gap: 0.5rem;
   margin-bottom: 1rem;
+}
+
+.subtabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.subtab-btn {
+  flex: 1;
+  padding: 0.5rem;
+  font-size: 0.9rem;
+  background: #1a1a1a;
+  color: #aaa;
+  border: 1px solid #333;
+  border-radius: 6px;
+  cursor: pointer;
+  margin: 0;
+}
+
+.subtab-btn.active {
+  background: #1e3a2a;
+  color: #fff;
+  border-color: #4ade80;
 }
 
 .tab-btn {
@@ -52,6 +96,7 @@ h1 {
 }
 
 button {
+  min-height: 44px;
   padding: 0.7rem 1.2rem;
   margin: 0.3rem 0.3rem 0.3rem 0;
   font-size: 1rem;
@@ -66,8 +111,12 @@ button:hover {
   background: #2d5c3a;
 }
 
+button:active {
+  background: #2d5c3a;
+}
+
 .note-display {
-  font-size: 3rem;
+  font-size: clamp(2rem, 10vw, 3rem);
   text-align: center;
   margin: 1rem 0;
   font-weight: bold;
@@ -110,4 +159,52 @@ button:hover {
   margin-top: 1rem;
   font-size: 0.8rem;
   color: #777;
+}
+
+.hint.small {
+  font-size: 0.8rem;
+  margin: 0.3rem 0 0.8rem;
+}
+
+.default-picker {
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 0.8rem;
+  margin: 0 0 1.2rem;
+}
+
+.default-picker legend {
+  padding: 0 0.4rem;
+  font-weight: bold;
+}
+
+.manual-fields,
+.default-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.manual-fields label,
+.default-picker label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+.manual-fields select,
+.default-picker select {
+  min-height: 44px;
+  padding: 0.5rem;
+  font-size: 1rem;
+  background: #1e1e1e;
+  color: #eee;
+  border: 1px solid #333;
+  border-radius: 6px;
+}
+
+.manual-fields {
+  margin-bottom: 1rem;
 }

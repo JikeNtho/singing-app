@@ -2,53 +2,102 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Singing Assistant 唱歌辅助</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Singing Assistant 唱歌辅助</h1>
+  <div class="topbar">
+    <h1 data-i18n="appTitle">Singing Assistant</h1>
+    <button id="lang-toggle" class="lang-toggle">中文</button>
+  </div>
 
   <div class="tabs">
-    <button class="tab-btn active" data-tab="live">Live Pitch 实时音高</button>
-    <button class="tab-btn" data-tab="profile">Voice Profile 声音档案</button>
+    <button class="tab-btn active" data-tab="live" data-i18n="tabLive">Live Pitch</button>
+    <button class="tab-btn" data-tab="profile" data-i18n="tabProfile">Voice Profile</button>
   </div>
 
   <section id="tab-live" class="tab-panel active">
-    <p class="hint">Click Start, allow microphone access, then sing or hum a sustained note. 点击开始，允许麦克风访问，然后唱或哼一个持续的音。</p>
-    <button id="live-start-stop">Start 开始</button>
+    <p class="hint" data-i18n="liveHint">Click Start, allow microphone access, then sing or hum a sustained note.</p>
+    <button id="live-start-stop" data-i18n="startBtn">Start</button>
     <div id="live-note-display" class="note-display">—</div>
     <canvas id="live-curve" class="pitch-canvas"></canvas>
     <p id="live-error" class="error"></p>
   </section>
 
   <section id="tab-profile" class="tab-panel">
-    <p class="hint">Glide slowly from your lowest comfortable note to your highest. Tap "Mark Break Point" the moment you feel your voice flip between chest and head voice. 慢慢从最低音滑到最高音，感觉到换声的那一刻点击"标记换声点"。</p>
-
-    <button id="vp-start">Start Range Test 开始音域测试</button>
-    <button id="vp-stop" hidden>Stop Test 停止测试</button>
-    <button id="vp-mark-break" hidden>Mark Break Point 标记换声点</button>
-
-    <div id="vp-current-note" class="note-display">—</div>
-
-    <div class="vp-stats">
-      <div>Lowest 最低音: <span id="vp-low">—</span></div>
-      <div>Highest 最高音: <span id="vp-high">—</span></div>
-      <div>Break point 换声点: <span id="vp-break">—</span></div>
+    <div class="subtabs">
+      <button class="subtab-btn active" id="vp-mode-test" data-i18n="vpModeTest">Test My Range</button>
+      <button class="subtab-btn" id="vp-mode-manual" data-i18n="vpModeManual">Enter Manually</button>
     </div>
 
-    <div id="vp-summary" class="vp-summary" hidden>
-      <button id="vp-again">Test Again 重新测试</button>
-      <button id="vp-save">Save Profile 保存档案</button>
+    <div id="vp-test-section">
+      <p class="hint" data-i18n="vpHint">Glide slowly from your lowest comfortable note to your highest. Tap "Mark Break Point" the moment you feel your voice flip between chest and head voice.</p>
+
+      <button id="vp-start" data-i18n="vpStartBtn">Start Range Test</button>
+      <button id="vp-stop" hidden data-i18n="vpStopBtn">Stop Test</button>
+      <button id="vp-mark-break" hidden data-i18n="vpMarkBreakBtn">Mark Break Point</button>
+
+      <div id="vp-current-note" class="note-display">—</div>
+
+      <div class="vp-stats">
+        <div><span data-i18n="vpLowestLabel">Lowest:</span> <span id="vp-low">—</span></div>
+        <div><span data-i18n="vpHighestLabel">Highest:</span> <span id="vp-high">—</span></div>
+        <div><span data-i18n="vpBreakLabel">Break point:</span> <span id="vp-break">—</span></div>
+      </div>
+
+      <div id="vp-summary" class="vp-summary" hidden>
+        <button id="vp-again" data-i18n="vpAgainBtn">Test Again</button>
+        <button id="vp-save" data-i18n="vpSaveBtn">Save Profile</button>
+      </div>
+
+      <p id="vp-error" class="error"></p>
     </div>
 
-    <p id="vp-error" class="error"></p>
+    <div id="vp-manual-section" hidden>
+      <p class="hint" data-i18n="vpManualHint">Not sure of your exact range? Pick a starting point below, then fine-tune it.</p>
+
+      <fieldset class="default-picker">
+        <legend data-i18n="vpDefaultPicker">Start from a typical range</legend>
+        <p class="hint small" data-i18n="vpDefaultPickerHint">Based on typical published vocal ranges — just a starting point, everyone differs.</p>
+
+        <label>
+          <span data-i18n="vpAgeLabel">Age group</span>
+          <select id="vp-def-age"></select>
+        </label>
+        <label>
+          <span data-i18n="vpVoiceTypeLabel">Voice type</span>
+          <select id="vp-def-voice"></select>
+        </label>
+        <button id="vp-def-apply" type="button" data-i18n="vpApplyDefaultBtn">Apply</button>
+      </fieldset>
+
+      <div class="manual-fields">
+        <label>
+          <span data-i18n="vpManualLowest">Lowest note</span>
+          <select id="vp-manual-low"></select>
+        </label>
+        <label>
+          <span data-i18n="vpManualHighest">Highest note</span>
+          <select id="vp-manual-high"></select>
+        </label>
+        <label>
+          <span data-i18n="vpManualBreak">Break point (optional)</span>
+          <select id="vp-manual-break"></select>
+        </label>
+      </div>
+
+      <button id="vp-manual-save" data-i18n="vpManualSaveBtn">Save</button>
+      <p id="vp-manual-error" class="error"></p>
+    </div>
 
     <div id="vp-last-saved" class="last-saved"></div>
 
-    <p class="disclaimer">Note: this profile is stored only in this browser on this device (localStorage) — it is not backed up or synced. 注意：此档案仅保存在本设备的浏览器本地存储中，不会备份或同步。</p>
+    <p class="disclaimer" data-i18n="vpDisclaimer">Note: this profile is stored only in this browser on this device — it is not backed up or synced.</p>
   </section>
 
+  <script src="i18n.js"></script>
+  <script src="voice-defaults.js"></script>
   <script src="pitch.js"></script>
   <script src="live-pitch.js"></script>
   <script src="voice-profile.js"></script>

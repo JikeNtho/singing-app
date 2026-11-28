@@ -153,5 +153,17 @@ const PitchEngine = (() => {
     }
   }
 
-  return { start, stop, frequencyToNote };
+  // Parses a note string like "C4" or "A#3" back into a frequency in Hz.
+  function noteToFrequency(noteString) {
+    const match = /^([A-G]#?)(-?\d+)$/.exec(noteString);
+    if (!match) return null;
+    const [, name, octaveStr] = match;
+    const noteIndex = NOTE_NAMES.indexOf(name);
+    if (noteIndex === -1) return null;
+    const octave = parseInt(octaveStr, 10);
+    const midi = (octave + 1) * 12 + noteIndex;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  return { start, stop, frequencyToNote, noteToFrequency, NOTE_NAMES };
 })();

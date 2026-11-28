@@ -13,11 +13,15 @@ No build tools, no installs needed beyond what's already on this machine.
 3. Open `http://localhost:8000` in Chrome.
 4. Click **Start 开始** on the "Live Pitch" tab, allow microphone access, and hum or sing a note —
    you should see the note name (e.g. "A4") and a pitch curve update live.
-5. Switch to the "Voice Profile" tab, click **Start Range Test 开始音域测试**, and glide slowly
-   from your lowest comfortable note to your highest. Tap **Mark Break Point 标记换声点** at the
-   moment you feel your voice flip between chest and head voice (the app does not try to detect
-   this automatically — it just records whatever note you're singing when you tap).
-6. Click **Stop Test**, review the summary, then **Save Profile** to store it.
+5. Switch to the "Voice Profile" tab. It has two modes:
+   - **Test My Range**: click **Start Range Test**, glide slowly from your lowest comfortable note
+     to your highest, and tap **Mark Break Point** at the moment you feel your voice flip between
+     chest and head voice (the app does not try to detect this automatically — it just records
+     whatever note you're singing when you tap). Click **Stop Test**, then **Save Profile**.
+   - **Enter Manually**: pick an age group + voice type and click **Apply** to pre-fill a typical
+     starting range, then adjust the lowest/highest/break-point dropdowns by hand and click
+     **Save**. Useful if you already know your range or the mic test isn't working well.
+6. Use the **中文 / EN** button in the top-right corner to switch the UI language at any time.
 
 Stop the server with `Ctrl+C` in the terminal when done.
 
@@ -45,6 +49,9 @@ the mic permission prompt won't even appear. To test on your phone:
 - Your voice profile is saved only in this browser's local storage, **on this device**. It is not
   backed up or synced anywhere. If you clear browser data or switch browsers/devices, it's gone.
   This is a placeholder choice — worth revisiting once songs/accounts matter.
+- The "typical range" defaults in the manual-entry picker come from commonly published vocal-range
+  charts (soprano/mezzo/alto/tenor/baritone/bass, plus a child range before voice change) — they're
+  a rough starting point, not a measurement of any individual, and real ranges vary a lot.
 
 ## What's next 下一步
 

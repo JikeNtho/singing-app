@@ -81,7 +81,7 @@
     if (result) {
       noteDisplay.textContent = result.note;
     } else {
-      noteDisplay.textContent = '— / 正在聆听...';
+      noteDisplay.textContent = I18N.t('listening');
     }
 
     if (frameCounter % SAMPLE_EVERY_N_FRAMES === 0) {
@@ -103,10 +103,10 @@
       frameCounter = 0;
       await PitchEngine.start(onFrame);
       isRunning = true;
-      startStopBtn.textContent = 'Stop 停止';
-      noteDisplay.textContent = '— / 正在聆听...';
+      startStopBtn.textContent = I18N.t('stopBtn');
+      noteDisplay.textContent = I18N.t('listening');
     } catch (err) {
-      errorMsg.textContent = 'Microphone access denied or unavailable. 麦克风访问被拒绝或不可用。';
+      errorMsg.textContent = I18N.t('micError');
       console.error(err);
     }
   }
@@ -114,7 +114,7 @@
   function stop() {
     PitchEngine.stop();
     isRunning = false;
-    startStopBtn.textContent = 'Start 开始';
+    startStopBtn.textContent = I18N.t('startBtn');
     noteDisplay.textContent = '—';
   }
 
@@ -126,6 +126,11 @@
     } else {
       start();
     }
+  });
+
+  window.addEventListener('i18n:change', () => {
+    startStopBtn.textContent = I18N.t(isRunning ? 'stopBtn' : 'startBtn');
+    if (!isRunning) noteDisplay.textContent = '—';
   });
 
   window.LivePitchTab = { stop };
