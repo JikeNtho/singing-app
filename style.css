@@ -68,7 +68,8 @@ h1 {
 
 .tab-btn {
   flex: 1;
-  padding: 0.6rem;
+  padding: 0.5rem 0.3rem;
+  font-size: clamp(0.75rem, 3vw, 0.95rem);
   background: #1e1e1e;
   color: #aaa;
   border: 1px solid #333;
@@ -207,4 +208,158 @@ button:active {
 
 .manual-fields {
   margin-bottom: 1rem;
+}
+
+/* --- Songs tab --- */
+
+input[type="text"],
+textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem;
+  font-size: 1rem;
+  font-family: inherit;
+  background: #1e1e1e;
+  color: #eee;
+  border: 1px solid #333;
+  border-radius: 6px;
+  margin: 0.3rem 0 0.8rem;
+}
+
+textarea {
+  min-height: auto;
+  resize: vertical;
+}
+
+#tab-songs label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+.back-btn {
+  background: transparent;
+  border: none;
+  color: #aaa;
+  padding: 0.3rem 0;
+  min-height: auto;
+}
+
+.danger-btn {
+  border-color: #f87171;
+  color: #f87171;
+  margin-top: 1.5rem;
+}
+
+.danger-btn:hover {
+  background: #5c2d2d;
+}
+
+.song-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.song-card {
+  padding: 0.8rem;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.song-card:active {
+  background: #2a2a2a;
+}
+
+.lyrics-preview {
+  white-space: pre-line;
+  background: #0a0a0a;
+  border-radius: 6px;
+  padding: 0.8rem;
+  margin: 0.5rem 0 1rem;
+  font-size: 0.9rem;
+  color: #ccc;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.lyrics-view {
+  margin: 1rem 0;
+}
+
+.lyric-line {
+  padding: 0.5rem 0.6rem;
+  margin-bottom: 0.3rem;
+  border-radius: 4px;
+  border-left: 3px solid #444;
+  line-height: 1.6;
+}
+
+.lyric-line-text {
+  cursor: text;
+  user-select: text;
+}
+
+.zone-chest { background: #2d5c3a33; border-left-color: #4ade80; }
+.zone-mixed { background: #5c5c2d33; border-left-color: #eab308; }
+.zone-head  { background: #5c2d5c33; border-left-color: #c084fc; }
+.zone-instrumental,
+.zone-unknown { background: transparent; border-left-color: #444; color: #888; }
+
+.lyric-line-notes {
+  margin-top: 0.3rem;
+}
+
+.note-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: #aaa;
+  background: #1a1a1a;
+  border-radius: 4px;
+  padding: 0.3rem 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.note-chip-quote {
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.note-chip-delete {
+  min-height: auto;
+  margin-left: auto;
+  padding: 0.1rem 0.4rem;
+  border: none;
+  background: transparent;
+  color: #f87171;
+}
+
+.note-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  background: #1a1a1a;
+  border-radius: 4px;
+  padding: 0.5rem;
+  margin-top: 0.3rem;
+}
+
+.note-form-quote {
+  width: 100%;
+  color: #4ade80;
+  font-size: 0.85rem;
+}
+
+.note-form input {
+  flex: 1;
+  min-width: 120px;
+  margin: 0;
 }

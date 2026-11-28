@@ -15,6 +15,7 @@
   <div class="tabs">
     <button class="tab-btn active" data-tab="live" data-i18n="tabLive">Live Pitch</button>
     <button class="tab-btn" data-tab="profile" data-i18n="tabProfile">Voice Profile</button>
+    <button class="tab-btn" data-tab="songs" data-i18n="tabSongs">Songs</button>
   </div>
 
   <section id="tab-live" class="tab-panel active">
@@ -96,11 +97,68 @@
     <p class="disclaimer" data-i18n="vpDisclaimer">Note: this profile is stored only in this browser on this device — it is not backed up or synced.</p>
   </section>
 
+  <section id="tab-songs" class="tab-panel">
+    <div id="songs-view-list">
+      <button id="songs-new-btn" data-i18n="songsNewSongBtn">+ New Song</button>
+      <div id="songs-list" class="song-list"></div>
+      <p id="songs-empty" class="hint" data-i18n="songsEmptyList" hidden>No songs yet — paste a YouTube link to get started.</p>
+    </div>
+
+    <div id="songs-view-lookup" hidden>
+      <button class="back-btn" data-back-to="list" data-i18n="songsBackToList">← Back</button>
+      <p class="hint" data-i18n="songsUrlHint">Paste a YouTube link to a song.</p>
+      <input type="text" id="songs-url-input" data-i18n-placeholder="songsUrlPlaceholder" placeholder="https://www.youtube.com/watch?v=...">
+      <button id="songs-lookup-btn" data-i18n="songsLookupBtn">Look Up</button>
+      <p id="songs-lookup-error" class="error"></p>
+    </div>
+
+    <div id="songs-view-confirm" hidden>
+      <button class="back-btn" data-back-to="list" data-i18n="songsBackToList">← Back</button>
+      <label>
+        <span data-i18n="songsConfirmTitleLabel">Song title</span>
+        <input type="text" id="songs-confirm-title">
+      </label>
+      <label>
+        <span data-i18n="songsConfirmArtistLabel">Artist</span>
+        <input type="text" id="songs-confirm-artist">
+      </label>
+      <button id="songs-search-lyrics-btn" data-i18n="songsSearchLyricsBtn">Search Lyrics</button>
+      <p id="songs-confirm-error" class="error"></p>
+
+      <div id="songs-lyrics-preview" hidden>
+        <p class="hint" data-i18n="songsLyricsPreviewHint">Lyrics preview:</p>
+        <div id="songs-lyrics-preview-text" class="lyrics-preview"></div>
+        <button id="songs-start-analysis-btn" data-i18n="songsStartAnalysisBtn">Start Analysis</button>
+      </div>
+
+      <div id="songs-manual-paste" hidden>
+        <p class="hint" data-i18n="songsNoLyricsFound">No lyrics found automatically.</p>
+        <p class="hint small" data-i18n="songsPasteLyricsHint">Paste the lyrics yourself (without timing, lines won't be color-coded).</p>
+        <textarea id="songs-manual-lyrics-text" rows="8"></textarea>
+        <button id="songs-paste-lyrics-btn" data-i18n="songsPasteLyricsBtn">Use These Lyrics</button>
+      </div>
+    </div>
+
+    <div id="songs-view-process" hidden>
+      <div id="songs-process-status" class="note-display"></div>
+      <p id="songs-process-error" class="error"></p>
+    </div>
+
+    <div id="songs-view-detail" hidden>
+      <button class="back-btn" data-back-to="list" data-i18n="songsBackToList">← Back</button>
+      <h2 id="songs-detail-title"></h2>
+      <p id="songs-detail-break-banner" class="disclaimer" hidden data-i18n="songsRoughEstimateBanner"></p>
+      <div id="songs-detail-lyrics" class="lyrics-view"></div>
+      <button id="songs-delete-btn" class="danger-btn" data-i18n="songsDeleteBtn">Delete Song</button>
+    </div>
+  </section>
+
   <script src="i18n.js"></script>
   <script src="voice-defaults.js"></script>
   <script src="pitch.js"></script>
   <script src="live-pitch.js"></script>
   <script src="voice-profile.js"></script>
+  <script src="songs.js"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');
@@ -113,6 +171,7 @@
         // leave a stale animation loop running in the background.
         if (window.LivePitchTab) window.LivePitchTab.stop();
         if (window.VoiceProfileTab) window.VoiceProfileTab.stop();
+        if (window.SongsTab) window.SongsTab.stop();
 
         tabButtons.forEach((b) => b.classList.toggle('active', b === btn));
         tabPanels.forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));

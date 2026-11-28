@@ -1,7 +1,12 @@
 # Singing Assistant — Prototype 原型
 
-Step 1 (live pitch) + Step 2 (voice profile / range test) of the singing assistant idea.
-No build tools, no installs needed beyond what's already on this machine.
+Live pitch, voice profile, and a "Songs" notebook that analyzes a YouTube song's lyrics and
+color-codes them by vocal technique relative to your own voice.
+
+The first two tabs (Live Pitch, Voice Profile) are plain HTML/JS — no installs needed beyond
+what's already on this machine. The **Songs tab needs a local Python backend** (see its own
+setup section below) since it downloads audio, separates vocals, and extracts pitch — work a
+browser can't do on its own.
 
 ## Run it locally 本地运行
 
@@ -24,6 +29,38 @@ No build tools, no installs needed beyond what's already on this machine.
 6. Use the **中文 / EN** button in the top-right corner to switch the UI language at any time.
 
 Stop the server with `Ctrl+C` in the terminal when done.
+
+## Songs tab setup (one-time) 歌曲标签页设置（一次性）
+
+The Songs tab needs a second local server — a Python backend — running alongside the one above.
+This is a heavier setup than the rest of the app, so budget some time for it.
+
+1. **Install ffmpeg** (PowerShell): `winget install --id=Gyan.FFmpeg -e`. **Close and reopen your
+   terminal** afterward so it picks up the new PATH, then check it worked: `ffmpeg -version`.
+2. **Create a Python virtual environment** for the backend (keeps its packages separate from
+   anything else on your machine — if something ever breaks, you can delete this folder and start
+   over): from the `singing-app` folder, run `python -m venv backend\venv`, then activate it:
+   `backend\venv\Scripts\Activate.ps1`. If PowerShell blocks this with an execution-policy error,
+   run `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once, then try again.
+   You'll know it worked because your prompt starts with `(venv)`.
+3. **Install the backend's packages**: `pip install -r backend/requirements.txt`. This pulls in
+   PyTorch (a few GB) for the vocal-separation model — on a normal connection this can take a
+   while. Let it finish.
+4. **Run both servers**, each in its own terminal window:
+   - Terminal 1 (unchanged): `python -m http.server 8000` from the `singing-app` folder.
+   - Terminal 2 (new): with the venv active, from the `singing-app` folder (not inside `backend/`):
+     `uvicorn backend.main:app --port 8800`.
+5. Open `http://localhost:8000`, go to the **Songs** tab, click **+ New Song**, and paste a
+   YouTube link.
+
+**What to expect:**
+- The first time you analyze a song, the vocal-separation model's weights get downloaded
+  automatically (one-time, needs internet) — the very first analysis will be slower than later ones.
+- Each song takes a few minutes to analyze (it's running on your CPU, not a specialized chip).
+- Both the YouTube download and the lyrics lookup need a working internet connection.
+- Closing either terminal window stops that server — both need to stay open while you use the app.
+- yt-dlp (the YouTube-downloading piece) occasionally breaks when YouTube changes something; if
+  song lookup suddenly stops working, try `backend\venv\Scripts\pip install -U yt-dlp`.
 
 ## Testing on your iPhone 在手机上测试
 
