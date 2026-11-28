@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Singing Assistant 唱歌辅助</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>Singing Assistant 唱歌辅助</h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="live">Live Pitch 实时音高</button>
+    <button class="tab-btn" data-tab="profile">Voice Profile 声音档案</button>
+  </div>
+
+  <section id="tab-live" class="tab-panel active">
+    <p class="hint">Click Start, allow microphone access, then sing or hum a sustained note. 点击开始，允许麦克风访问，然后唱或哼一个持续的音。</p>
+    <button id="live-start-stop">Start 开始</button>
+    <div id="live-note-display" class="note-display">—</div>
+    <canvas id="live-curve" class="pitch-canvas"></canvas>
+    <p id="live-error" class="error"></p>
+  </section>
+
+  <section id="tab-profile" class="tab-panel">
+    <p class="hint">Glide slowly from your lowest comfortable note to your highest. Tap "Mark Break Point" the moment you feel your voice flip between chest and head voice. 慢慢从最低音滑到最高音，感觉到换声的那一刻点击"标记换声点"。</p>
+
+    <button id="vp-start">Start Range Test 开始音域测试</button>
+    <button id="vp-stop" hidden>Stop Test 停止测试</button>
+    <button id="vp-mark-break" hidden>Mark Break Point 标记换声点</button>
+
+    <div id="vp-current-note" class="note-display">—</div>
+
+    <div class="vp-stats">
+      <div>Lowest 最低音: <span id="vp-low">—</span></div>
+      <div>Highest 最高音: <span id="vp-high">—</span></div>
+      <div>Break point 换声点: <span id="vp-break">—</span></div>
+    </div>
+
+    <div id="vp-summary" class="vp-summary" hidden>
+      <button id="vp-again">Test Again 重新测试</button>
+      <button id="vp-save">Save Profile 保存档案</button>
+    </div>
+
+    <p id="vp-error" class="error"></p>
+
+    <div id="vp-last-saved" class="last-saved"></div>
+
+    <p class="disclaimer">Note: this profile is stored only in this browser on this device (localStorage) — it is not backed up or synced. 注意：此档案仅保存在本设备的浏览器本地存储中，不会备份或同步。</p>
+  </section>
+
+  <script src="pitch.js"></script>
+  <script src="live-pitch.js"></script>
+  <script src="voice-profile.js"></script>
+  <script>
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+
+        // Stop whichever tab's loop is active before switching, so we don't
+        // leave a stale animation loop running in the background.
+        if (window.LivePitchTab) window.LivePitchTab.stop();
+        if (window.VoiceProfileTab) window.VoiceProfileTab.stop();
+
+        tabButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        tabPanels.forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));
+      });
+    });
+  </script>
+</body>
+</html>
