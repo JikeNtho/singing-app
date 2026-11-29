@@ -30,6 +30,9 @@ const ScoreView = (() => {
   // silently - which is exactly what "I clicked it and heard nothing" is.
   // Await the resume, then schedule a hair into the future.
   async function ensureRunningContext() {
+    if (typeof PitchEngine.getAudioContext !== 'function') {
+      throw new Error('pitch.js is a stale cached copy - hard-reload the page');
+    }
     const ctx = PitchEngine.getAudioContext();
     if (ctx.state === 'suspended') {
       try {
@@ -302,6 +305,12 @@ const ScoreView = (() => {
     const Ctor = window.AudioContext || window.webkitAudioContext;
     log('AudioContext', Ctor ? 'available' : 'MISSING');
     if (!Ctor) return;
+
+    log('pitch.js build', PitchEngine.BUILD || 'OLD CACHED COPY (no build marker)');
+    if (typeof PitchEngine.getAudioContext !== 'function') {
+      log('verdict', 'pitch.js is a stale cached copy - hard-reload the page');
+      return;
+    }
 
     let ctx;
     try {

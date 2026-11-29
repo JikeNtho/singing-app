@@ -176,5 +176,6 @@ const PitchEngine = (() => {
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  return { start, stop, getAudioContext, frequencyToNote, noteToFrequency, NOTE_NAMES };
+  return { BUILD: 'pitch 2026-11-29d', start, stop, getAudioContext,
+           frequencyToNote, noteToFrequency, NOTE_NAMES };
 })();

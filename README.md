@@ -50,3 +50,12 @@ The earlier YouTube-audio-analysis version of this (Demucs vocal separation + pi
 behind a Python backend) has been removed. It couldn't run on a phone, its per-word pitch was
 interpolated rather than exact, and it needed a multi-gigabyte install. Reading the score
 instead is more accurate and needs no backend at all. That code remains in git history.
+
+## A note on caching 关于缓存
+
+Asset URLs in `index.html` carry a `?v=` version token. `python -m http.server`
+sends no `Cache-Control` header, so browsers cache files on their own heuristics —
+which means a changed `.js` can keep running as an old copy, with no visible error.
+**Bump the token in `index.html` whenever a `.js` or `.css` file changes.** The audio
+self-test on the Songbook tab prints each module's build marker so a stale copy is
+identifiable rather than mysterious.
