@@ -5,6 +5,8 @@ const Profiles = (() => {
   const PROFILES_KEY = 'singingAssistant.voiceProfiles';
   const ACTIVE_ID_KEY = 'singingAssistant.activeProfileId';
   const OLD_SINGLE_PROFILE_KEY = 'singingAssistant.voiceProfile';
+  const SCHEMA_VERSION_KEY = 'singingAssistant.profileSchemaVersion';
+  const SCHEMA_VERSION = 2; // 2 = two passaggi instead of one break point
 
   function generateId() {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -23,8 +25,8 @@ const Profiles = (() => {
     localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
   }
 
-  // One-time migration from the original single-profile format.
-  function migrate() {
+  // Migration 1: the original single-profile format -> a list of named profiles.
+  function migrateToList() {
     if (readRaw() !== null) return;
     let migrated = [];
     try {
@@ -47,6 +49,62 @@ const Profiles = (() => {
     }
     writeRaw(migrated);
     localStorage.removeItem(OLD_SINGLE_PROFILE_KEY);
+  }
+
+  // Picks the preset voice type whose range sits closest to this profile's,
+  // so a migrated profile can be offered a plausible primo passaggio.
+  function guessVoiceType(lowestNote, highestNote) {
+    const low = lowestNote && PitchEngine.noteToFrequency(lowestNote);
+    const high = highestNote && PitchEngine.noteToFrequency(highestNote);
+    if (!low || !high) return null;
+    const semis = (a, b) => Math.abs(12 * Math.log2(a / b));
+    let best = null;
+    let bestDistance = Infinity;
+    VOICE_DEFAULTS.voiceTypes.forEach((type) => {
+      const distance = semis(low, PitchEngine.noteToFrequency(type.low))
+                     + semis(high, PitchEngine.noteToFrequency(type.high));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = type;
+      }
+    });
+    return best;
+  }
+
+  // Migration 2: one break point -> primo + secondo passaggio.
+  //
+  // The old single value maps to the SECONDO, not the primo: what a singer
+  // marks when told "tap where your voice flips" is the upper transition.
+  // The primo is suggested from the closest voice-type preset, and the
+  // profile is flagged so the UI asks the user to confirm rather than
+  // silently trusting a guess about their voice.
+  function migrateToPassaggi() {
+    const stored = parseInt(localStorage.getItem(SCHEMA_VERSION_KEY) || '1', 10);
+    if (stored >= SCHEMA_VERSION) return;
+
+    const profiles = list().map((p) => {
+      if (p.primoNote || p.secondoNote) return p;
+      const guess = guessVoiceType(p.lowestNote, p.highestNote);
+      const hadBreakPoint = Boolean(p.breakPointNote);
+      return {
+        ...p,
+        secondoNote: p.breakPointNote || (guess && guess.secondo) || null,
+        secondoFrequency: p.breakPointFrequency
+          || (guess && guess.secondo ? PitchEngine.noteToFrequency(guess.secondo) : null),
+        primoNote: (guess && guess.primo) || null,
+        primoFrequency: guess && guess.primo ? PitchEngine.noteToFrequency(guess.primo) : null,
+        // Only ask for confirmation where there was something to migrate.
+        needsPassaggioReview: hadBreakPoint || Boolean(guess),
+      };
+    });
+
+    writeRaw(profiles);
+    localStorage.setItem(SCHEMA_VERSION_KEY, String(SCHEMA_VERSION));
+  }
+
+  function migrate() {
+    migrateToList();
+    migrateToPassaggi();
   }
 
   function list() {
@@ -79,7 +137,9 @@ const Profiles = (() => {
       id: generateId(), name,
       lowestNote: null, lowestFrequency: null,
       highestNote: null, highestFrequency: null,
-      breakPointNote: null, breakPointFrequency: null,
+      primoNote: null, primoFrequency: null,
+      secondoNote: null, secondoFrequency: null,
+      needsPassaggioReview: false,
       savedAt: null,
     };
     profiles.push(profile);

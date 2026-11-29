@@ -406,3 +406,21 @@ textarea {
   min-width: 120px;
   margin: 0;
 }
+
+.review-banner {
+  background: #3a3520;
+  border: 1px solid #eab308;
+  border-radius: 6px;
+  padding: 0.8rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.review-banner p {
+  margin: 0 0 0.6rem;
+}
+
+.review-banner button {
+  margin: 0;
+}

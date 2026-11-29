@@ -18,16 +18,31 @@ const VOICE_DEFAULTS = {
   ],
 
   // Voice-type options shown when age group is 'teen' or 'adult'.
+  //
+  // primo/secondo are the two passaggi (换声点): chest voice below the primo,
+  // mixed between the two, head above the secondo. The zone between them is
+  // what "mixed voice" actually denotes.
+  //
+  // Sources: soprano, tenor and baritone from a voice-teacher passaggio chart
+  // (yonamariemusic.com/yona/blog/291), with tenor cross-checked against a
+  // choral handout giving primo C#4-E4 by subtype - that blog prints "D3" for
+  // the tenor primo, which is implausibly low and contradicts its own handout,
+  // so D4 is used here. Bass A3/D4 from Miller-derived pedagogy discussion
+  // (csmusic.net/content/articles/pedagogy-101-5). Mezzo/alto is INTERPOLATED:
+  // sources say lower voices sit one to two steps below the higher type, and
+  // Miller's female charts weren't retrievable - treat it as the roughest row.
   voiceTypes: [
-    { key: 'soprano', en: 'Soprano', zh: '女高音', low: 'C4', high: 'C6' },
-    { key: 'mezzoAlto', en: 'Mezzo-Soprano / Alto', zh: '女中音/女低音', low: 'A3', high: 'A5' },
-    { key: 'tenor', en: 'Tenor', zh: '男高音', low: 'C3', high: 'C5' },
-    { key: 'baritone', en: 'Baritone', zh: '男中音', low: 'G2', high: 'G4' },
-    { key: 'bass', en: 'Bass', zh: '男低音', low: 'E2', high: 'E4' },
+    { key: 'soprano', en: 'Soprano', zh: '女高音', low: 'C4', high: 'C6', primo: 'E4', secondo: 'F#5' },
+    { key: 'mezzoAlto', en: 'Mezzo-Soprano / Alto', zh: '女中音/女低音', low: 'A3', high: 'A5', primo: 'D4', secondo: 'E5' },
+    { key: 'tenor', en: 'Tenor', zh: '男高音', low: 'C3', high: 'C5', primo: 'D4', secondo: 'G4' },
+    { key: 'baritone', en: 'Baritone', zh: '男中音', low: 'G2', high: 'G4', primo: 'B3', secondo: 'E4' },
+    { key: 'bass', en: 'Bass', zh: '男低音', low: 'E2', high: 'E4', primo: 'A3', secondo: 'D4' },
   ],
 
   // Voice-type options shown when age group is 'child'.
+  // No passaggio presets: an unchanged voice has no settled adult-style
+  // passaggio, so leave these unset and let the mic test find them.
   childVoiceTypes: [
-    { key: 'childTypical', en: 'Typical (unchanged voice)', zh: '典型（未变声）', low: 'A3', high: 'A5' },
+    { key: 'childTypical', en: 'Typical (unchanged voice)', zh: '典型（未变声）', low: 'A3', high: 'A5', primo: null, secondo: null },
   ],
 };

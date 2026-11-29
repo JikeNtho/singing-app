@@ -39,6 +39,11 @@
       <p id="vp-no-profiles" class="hint" data-i18n="vpNoProfilesYet" hidden>No profiles yet — create one to get started.</p>
     </div>
 
+    <div id="vp-review-banner" class="review-banner" hidden>
+      <p data-i18n="vpPassaggioReviewHint">Your break point was split into two passaggi. Please check they look right.</p>
+      <button id="vp-review-confirm" data-i18n="vpPassaggioReviewConfirm">Looks right</button>
+    </div>
+
     <div id="vp-profile-content">
     <div class="subtabs">
       <button class="subtab-btn active" id="vp-mode-test" data-i18n="vpModeTest">Test My Range</button>
@@ -46,18 +51,20 @@
     </div>
 
     <div id="vp-test-section">
-      <p class="hint" data-i18n="vpHint">Glide slowly from your lowest comfortable note to your highest. Tap "Mark Break Point" the moment you feel your voice flip between chest and head voice.</p>
+      <p class="hint" data-i18n="vpHintTwoPassaggi">Glide slowly from your lowest comfortable note to your highest. Tap "Mark Primo" where your chest voice starts to strain, and "Mark Secondo" where you flip fully into head voice.</p>
 
       <button id="vp-start" data-i18n="vpStartBtn">Start Range Test</button>
       <button id="vp-stop" hidden data-i18n="vpStopBtn">Stop Test</button>
-      <button id="vp-mark-break" hidden data-i18n="vpMarkBreakBtn">Mark Break Point</button>
+      <button id="vp-mark-primo" hidden data-i18n="vpMarkPrimoBtn">Mark Primo</button>
+      <button id="vp-mark-secondo" hidden data-i18n="vpMarkSecondoBtn">Mark Secondo</button>
 
       <div id="vp-current-note" class="note-display">—</div>
 
       <div class="vp-stats">
         <div><span data-i18n="vpLowestLabel">Lowest:</span> <span id="vp-low">—</span></div>
         <div><span data-i18n="vpHighestLabel">Highest:</span> <span id="vp-high">—</span></div>
-        <div><span data-i18n="vpBreakLabel">Break point:</span> <span id="vp-break">—</span></div>
+        <div><span data-i18n="vpPrimoLabel">Primo (chest ends):</span> <span id="vp-primo">—</span></div>
+        <div><span data-i18n="vpSecondoLabel">Secondo (head begins):</span> <span id="vp-secondo">—</span></div>
       </div>
 
       <p id="vp-break-hint" class="hint small" data-i18n="vpBreakTooHighWarning" hidden></p>
@@ -98,8 +105,12 @@
           <select id="vp-manual-high"></select>
         </label>
         <label>
-          <span data-i18n="vpManualBreak">Break point (optional)</span>
-          <select id="vp-manual-break"></select>
+          <span data-i18n="vpManualPrimo">Primo passaggio (chest ends)</span>
+          <select id="vp-manual-primo"></select>
+        </label>
+        <label>
+          <span data-i18n="vpManualSecondo">Secondo passaggio (head begins)</span>
+          <select id="vp-manual-secondo"></select>
         </label>
       </div>
 
@@ -115,9 +126,11 @@
 
 
   <script src="i18n.js"></script>
-  <script src="profiles.js"></script>
+  <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
+       migration needs the voice-type presets and note/frequency conversion. -->
   <script src="voice-defaults.js"></script>
   <script src="pitch.js"></script>
+  <script src="profiles.js"></script>
   <script src="live-pitch.js"></script>
   <script src="voice-profile.js"></script>
   <script>

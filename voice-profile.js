@@ -16,6 +16,20 @@
   const noProfilesMsg = document.getElementById('vp-no-profiles');
   const profileContent = document.getElementById('vp-profile-content');
 
+  const reviewBanner = document.getElementById('vp-review-banner');
+  const reviewConfirmBtn = document.getElementById('vp-review-confirm');
+
+  function renderReviewBanner() {
+    const profile = Profiles.getActive();
+    reviewBanner.hidden = !(profile && profile.needsPassaggioReview);
+  }
+
+  reviewConfirmBtn.addEventListener('click', () => {
+    const activeId = Profiles.getActiveId();
+    if (activeId) Profiles.update(activeId, { needsPassaggioReview: false });
+    renderReviewBanner();
+  });
+
   function renderProfileSelector() {
     const profiles = Profiles.list();
     const activeId = Profiles.getActiveId();
@@ -40,6 +54,7 @@
     resetState();
     loadManualFieldsFromActiveProfile();
     renderLastSaved();
+    renderReviewBanner();
   }
 
   profileSelect.addEventListener('change', () => {
@@ -107,12 +122,26 @@
       return;
     }
     const savedDate = new Date(profile.savedAt).toLocaleString();
-    lastSavedSection.innerHTML = `
-      <strong>${I18N.t('vpLastSavedTitle')}</strong> (${savedDate})<br>
-      ${I18N.t('vpLowestLabel')} ${profile.lowestNote} (${profile.lowestFrequency.toFixed(1)} Hz)<br>
-      ${I18N.t('vpHighestLabel')} ${profile.highestNote} (${profile.highestFrequency.toFixed(1)} Hz)<br>
-      ${I18N.t('vpBreakLabel')} ${profile.breakPointNote || '—'}
-    `;
+    const hz = (v) => (typeof v === 'number' ? ` (${v.toFixed(1)} Hz)` : '');
+
+    // Built with textContent rather than innerHTML: profile names are
+    // user-supplied, and nothing here should ever be parsed as markup.
+    lastSavedSection.textContent = '';
+    const title = document.createElement('strong');
+    title.textContent = `${I18N.t('vpLastSavedTitle')} (${savedDate})`;
+    lastSavedSection.appendChild(title);
+
+    [
+      [I18N.t('vpLowestLabel'), profile.lowestNote, profile.lowestFrequency],
+      [I18N.t('vpHighestLabel'), profile.highestNote, profile.highestFrequency],
+      [I18N.t('vpPrimoLabel'), profile.primoNote, profile.primoFrequency],
+      [I18N.t('vpSecondoLabel'), profile.secondoNote, profile.secondoFrequency],
+    ].forEach(([label, note, freq]) => {
+      lastSavedSection.appendChild(document.createElement('br'));
+      lastSavedSection.appendChild(
+        document.createTextNode(`${label} ${note || '—'}${note ? hz(freq) : ''}`)
+      );
+    });
   }
 
   // ============================================================
@@ -120,7 +149,8 @@
   // ============================================================
   const startBtn = document.getElementById('vp-start');
   const stopBtn = document.getElementById('vp-stop');
-  const markBreakBtn = document.getElementById('vp-mark-break');
+  const markPrimoBtn = document.getElementById('vp-mark-primo');
+  const markSecondoBtn = document.getElementById('vp-mark-secondo');
   const againBtn = document.getElementById('vp-again');
   const saveBtn = document.getElementById('vp-save');
   const errorMsg = document.getElementById('vp-error');
@@ -129,23 +159,27 @@
   const currentNoteDisplay = document.getElementById('vp-current-note');
   const lowDisplay = document.getElementById('vp-low');
   const highDisplay = document.getElementById('vp-high');
-  const breakDisplay = document.getElementById('vp-break');
+  const primoDisplay = document.getElementById('vp-primo');
+  const secondoDisplay = document.getElementById('vp-secondo');
   const summarySection = document.getElementById('vp-summary');
 
   let isRunning = false;
   let lastFrame = null;
   let lowest = null;
   let highest = null;
-  let breakPoint = null;
+  let primo = null;
+  let secondo = null;
 
   function resetState() {
     lowest = null;
     highest = null;
-    breakPoint = null;
+    primo = null;
+    secondo = null;
     lastFrame = null;
     lowDisplay.textContent = '—';
     highDisplay.textContent = '—';
-    breakDisplay.textContent = '—';
+    primoDisplay.textContent = '—';
+    secondoDisplay.textContent = '—';
     currentNoteDisplay.textContent = '—';
     summarySection.hidden = true;
     errorMsg.textContent = '';
@@ -177,7 +211,8 @@
       isRunning = true;
       startBtn.hidden = true;
       stopBtn.hidden = false;
-      markBreakBtn.hidden = false;
+      markPrimoBtn.hidden = false;
+      markSecondoBtn.hidden = false;
     } catch (err) {
       errorMsg.textContent = I18N.t('micError');
       console.error(err);
@@ -189,23 +224,26 @@
     isRunning = false;
     startBtn.hidden = false;
     stopBtn.hidden = true;
-    markBreakBtn.hidden = true;
+    markPrimoBtn.hidden = true;
+    markSecondoBtn.hidden = true;
     summarySection.hidden = false;
   }
 
-  function markBreakPoint() {
+  function markPassaggio(which) {
     if (!lastFrame) {
       errorMsg.textContent = I18N.t('vpNoBreakError');
       return;
     }
     errorMsg.textContent = '';
-    breakPoint = { frequency: lastFrame.frequency, note: lastFrame.note };
-    breakDisplay.textContent = `${breakPoint.note} (${breakPoint.frequency.toFixed(1)} Hz)`;
+    const marked = { frequency: lastFrame.frequency, note: lastFrame.note };
+    const display = which === 'primo' ? primoDisplay : secondoDisplay;
+    if (which === 'primo') primo = marked; else secondo = marked;
+    display.textContent = `${marked.note} (${marked.frequency.toFixed(1)} Hz)`;
 
-    // Gentle sanity nudge: a break point right at (or above) the highest
-    // note seen so far is more likely to be "my ceiling" than "my flip."
+    // Gentle sanity nudge: a passaggio right at (or above) the highest note
+    // seen so far is more likely to be "my ceiling" than "my flip."
     if (highest) {
-      const semitoneDistance = 12 * Math.log2(breakPoint.frequency / highest.frequency);
+      const semitoneDistance = 12 * Math.log2(marked.frequency / highest.frequency);
       breakHint.hidden = semitoneDistance < -BREAK_TOO_HIGH_SEMITONES;
     } else {
       breakHint.hidden = true;
@@ -222,15 +260,19 @@
       lowestFrequency: lowest.frequency,
       highestNote: highest.note,
       highestFrequency: highest.frequency,
-      breakPointNote: breakPoint ? breakPoint.note : null,
-      breakPointFrequency: breakPoint ? breakPoint.frequency : null,
+      primoNote: primo ? primo.note : null,
+      primoFrequency: primo ? primo.frequency : null,
+      secondoNote: secondo ? secondo.note : null,
+      secondoFrequency: secondo ? secondo.frequency : null,
+      needsPassaggioReview: false,
     });
     errorMsg.textContent = '';
   }
 
   startBtn.addEventListener('click', start);
   stopBtn.addEventListener('click', stop);
-  markBreakBtn.addEventListener('click', markBreakPoint);
+  markPrimoBtn.addEventListener('click', () => markPassaggio('primo'));
+  markSecondoBtn.addEventListener('click', () => markPassaggio('secondo'));
   saveBtn.addEventListener('click', saveTestedProfile);
   againBtn.addEventListener('click', () => {
     if (isRunning) stop();
@@ -245,7 +287,8 @@
   const defApplyBtn = document.getElementById('vp-def-apply');
   const manualLowSelect = document.getElementById('vp-manual-low');
   const manualHighSelect = document.getElementById('vp-manual-high');
-  const manualBreakSelect = document.getElementById('vp-manual-break');
+  const manualPrimoSelect = document.getElementById('vp-manual-primo');
+  const manualSecondoSelect = document.getElementById('vp-manual-secondo');
   const manualSaveBtn = document.getElementById('vp-manual-save');
   const manualError = document.getElementById('vp-manual-error');
 
@@ -261,10 +304,10 @@
 
   function populateNoteSelects() {
     const notes = buildNoteList();
-    [manualLowSelect, manualHighSelect, manualBreakSelect].forEach((select) => {
+    [manualLowSelect, manualHighSelect, manualPrimoSelect, manualSecondoSelect].forEach((select) => {
       const previousValue = select.value;
       select.innerHTML = '';
-      if (select === manualBreakSelect) {
+      if (select === manualPrimoSelect || select === manualSecondoSelect) {
         const noneOpt = document.createElement('option');
         noneOpt.value = '';
         noneOpt.textContent = I18N.t('vpNone');
@@ -291,7 +334,8 @@
     const profile = Profiles.getActive();
     manualLowSelect.value = (profile && profile.lowestNote) || 'E2';
     manualHighSelect.value = (profile && profile.highestNote) || 'A4';
-    manualBreakSelect.value = (profile && profile.breakPointNote) || '';
+    manualPrimoSelect.value = (profile && profile.primoNote) || '';
+    manualSecondoSelect.value = (profile && profile.secondoNote) || '';
     manualError.textContent = '';
   }
 
@@ -336,12 +380,15 @@
     if (!entry) return;
     manualLowSelect.value = entry.low;
     manualHighSelect.value = entry.high;
+    manualPrimoSelect.value = entry.primo || '';
+    manualSecondoSelect.value = entry.secondo || '';
   });
 
   manualSaveBtn.addEventListener('click', () => {
     const lowNote = manualLowSelect.value;
     const highNote = manualHighSelect.value;
-    const breakNote = manualBreakSelect.value;
+    const primoNote = manualPrimoSelect.value;
+    const secondoNote = manualSecondoSelect.value;
 
     const lowFreq = PitchEngine.noteToFrequency(lowNote);
     const highFreq = PitchEngine.noteToFrequency(highNote);
@@ -350,14 +397,22 @@
       manualError.textContent = I18N.t('vpManualInvalidRangeError');
       return;
     }
+    if (primoNote && secondoNote
+        && PitchEngine.noteToFrequency(primoNote) >= PitchEngine.noteToFrequency(secondoNote)) {
+      manualError.textContent = I18N.t('vpPassaggioOrderError');
+      return;
+    }
 
     writeProfile({
       lowestNote: lowNote,
       lowestFrequency: lowFreq,
       highestNote: highNote,
       highestFrequency: highFreq,
-      breakPointNote: breakNote || null,
-      breakPointFrequency: breakNote ? PitchEngine.noteToFrequency(breakNote) : null,
+      primoNote: primoNote || null,
+      primoFrequency: primoNote ? PitchEngine.noteToFrequency(primoNote) : null,
+      secondoNote: secondoNote || null,
+      secondoFrequency: secondoNote ? PitchEngine.noteToFrequency(secondoNote) : null,
+      needsPassaggioReview: false,
     });
     manualError.textContent = '';
   });
@@ -370,6 +425,7 @@
   renderProfileSelector();
   loadManualFieldsFromActiveProfile();
   renderLastSaved();
+  renderReviewBanner();
 
   window.addEventListener('i18n:change', () => {
     populateDefaultPickers();
