@@ -616,3 +616,26 @@ textarea {
 }
 
 .score .zone-unknown { background: transparent; color: #bbb; box-shadow: none; }
+
+.audio-check {
+  margin-top: 1.5rem;
+  padding: 0.6rem 0.8rem;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.audio-check summary { cursor: pointer; color: #aaa; }
+
+.audio-report {
+  margin: 0.6rem 0 0;
+  padding: 0.6rem;
+  background: #0a0a0a;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #ccc;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

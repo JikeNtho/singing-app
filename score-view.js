@@ -7,6 +7,9 @@
 // a touch target later.
 
 const ScoreView = (() => {
+  // Bumped whenever playback changes, so the diagnostic can prove which
+  // copy of this file the browser is actually running (caches lie).
+  const BUILD = 'score-view 2026-11-29c';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -282,5 +285,70 @@ const ScoreView = (() => {
     }
   }
 
-  return { render, stopPlayback, playNote, playLine, getActiveSong: () => activeSong };
+  // Diagnostic for "I pressed it and heard nothing". Reports what the audio
+  // stack is actually doing, since none of it is visible from the outside.
+  // The clock check matters most: a context can report "running" while its
+  // currentTime never advances, which is silent but looks fine.
+  async function selfTest(reportEl) {
+    const lines = [];
+    const log = (k, v) => {
+      lines.push(`${String(k).padEnd(20)}: ${v}`);
+      reportEl.textContent = lines.join('\n');
+    };
+
+    log('build', BUILD);
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    log('AudioContext', Ctor ? 'available' : 'MISSING');
+    if (!Ctor) return;
+
+    let ctx;
+    try {
+      ctx = PitchEngine.getAudioContext();
+    } catch (err) {
+      log('getAudioContext threw', err.message);
+      return;
+    }
+
+    log('state before resume', ctx.state);
+    try {
+      await ctx.resume();
+    } catch (err) {
+      log('resume threw', err.message);
+    }
+    log('state after resume', ctx.state);
+    log('sampleRate', ctx.sampleRate);
+
+    const t0 = ctx.currentTime;
+    log('currentTime', t0.toFixed(3));
+
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 440;
+      const start = ctx.currentTime + 0.05;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.3, start + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.0);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 1.05);
+      log('scheduled 440Hz at', start.toFixed(3));
+      osc.onended = () => log('oscillator ended', 'yes (it did run)');
+    } catch (err) {
+      log('scheduling threw', err.message);
+      return;
+    }
+
+    await new Promise((r) => setTimeout(r, 1400));
+    const t1 = ctx.currentTime;
+    log('currentTime after 1.4s', t1.toFixed(3));
+    log('clock advanced by', (t1 - t0).toFixed(3) + (t1 - t0 > 1 ? '  (clock is running)' : '  *** CLOCK IS STUCK ***'));
+    log('state at end', ctx.state);
+    log('verdict', t1 - t0 > 1 && ctx.state === 'running'
+      ? 'audio stack is working - if you heard nothing, check tab mute / output device'
+      : 'audio stack is NOT running - this is the bug');
+  }
+
+  return { render, stopPlayback, playNote, playLine, selfTest, BUILD, getActiveSong: () => activeSong };
 })();

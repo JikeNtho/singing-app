@@ -139,6 +139,24 @@
     openSong(song.id);
   });
 
+  // --- audio diagnostic ----------------------------------------------------
+
+  const audioTestBtn = document.getElementById('sb-audio-test');
+  const audioReport = document.getElementById('sb-audio-report');
+
+  audioTestBtn.addEventListener('click', () => {
+    audioReport.textContent = '...';
+    ScoreView.selfTest(audioReport);
+  });
+
+  // playTone is async, so anything it throws becomes a silent rejected
+  // promise. Surface those where they can actually be read.
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason && event.reason.message ? event.reason.message : String(event.reason);
+    audioReport.textContent = `${audioReport.textContent}
+UNHANDLED: ${reason}`.trim();
+  });
+
   // --- lifecycle -----------------------------------------------------------
 
   function stop() {
