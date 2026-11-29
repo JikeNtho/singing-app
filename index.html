@@ -27,6 +27,20 @@
   </section>
 
   <section id="tab-profile" class="tab-panel">
+    <div class="profile-selector">
+      <label>
+        <span data-i18n="vpProfileLabel">Profile</span>
+        <select id="vp-profile-select"></select>
+      </label>
+      <div class="profile-selector-actions">
+        <button id="vp-profile-new" type="button" data-i18n="vpNewProfileBtn">+ New Profile</button>
+        <button id="vp-profile-rename" type="button" data-i18n="vpRenameProfileBtn">Rename</button>
+        <button id="vp-profile-delete" type="button" class="danger-btn" data-i18n="vpDeleteProfileBtn">Delete</button>
+      </div>
+      <p id="vp-no-profiles" class="hint" data-i18n="vpNoProfilesYet" hidden>No profiles yet — create one to get started.</p>
+    </div>
+
+    <div id="vp-profile-content">
     <div class="subtabs">
       <button class="subtab-btn active" id="vp-mode-test" data-i18n="vpModeTest">Test My Range</button>
       <button class="subtab-btn" id="vp-mode-manual" data-i18n="vpModeManual">Enter Manually</button>
@@ -46,6 +60,8 @@
         <div><span data-i18n="vpHighestLabel">Highest:</span> <span id="vp-high">—</span></div>
         <div><span data-i18n="vpBreakLabel">Break point:</span> <span id="vp-break">—</span></div>
       </div>
+
+      <p id="vp-break-hint" class="hint small" data-i18n="vpBreakTooHighWarning" hidden></p>
 
       <div id="vp-summary" class="vp-summary" hidden>
         <button id="vp-again" data-i18n="vpAgainBtn">Test Again</button>
@@ -94,7 +110,8 @@
 
     <div id="vp-last-saved" class="last-saved"></div>
 
-    <p class="disclaimer" data-i18n="vpDisclaimer">Note: this profile is stored only in this browser on this device — it is not backed up or synced.</p>
+    <p class="disclaimer" data-i18n="vpDisclaimer">Note: profiles are stored only in this browser on this device — they are not backed up or synced.</p>
+    </div>
   </section>
 
   <section id="tab-songs" class="tab-panel">
@@ -128,6 +145,11 @@
       <div id="songs-lyrics-preview" hidden>
         <p class="hint" data-i18n="songsLyricsPreviewHint">Lyrics preview:</p>
         <div id="songs-lyrics-preview-text" class="lyrics-preview"></div>
+        <label id="songs-profile-picker">
+          <span data-i18n="songsProfileLabel">Use profile:</span>
+          <select id="songs-profile-select"></select>
+        </label>
+        <p id="songs-no-profiles-hint" class="hint small" data-i18n="songsNoProfileWarning" hidden></p>
         <button id="songs-start-analysis-btn" data-i18n="songsStartAnalysisBtn">Start Analysis</button>
       </div>
 
@@ -147,6 +169,7 @@
     <div id="songs-view-detail" hidden>
       <button class="back-btn" data-back-to="list" data-i18n="songsBackToList">← Back</button>
       <h2 id="songs-detail-title"></h2>
+      <p id="songs-detail-profile-info" class="hint small"></p>
       <p id="songs-detail-break-banner" class="disclaimer" hidden data-i18n="songsRoughEstimateBanner"></p>
       <div id="songs-detail-lyrics" class="lyrics-view"></div>
       <button id="songs-delete-btn" class="danger-btn" data-i18n="songsDeleteBtn">Delete Song</button>
@@ -154,6 +177,7 @@
   </section>
 
   <script src="i18n.js"></script>
+  <script src="profiles.js"></script>
   <script src="voice-defaults.js"></script>
   <script src="pitch.js"></script>
   <script src="live-pitch.js"></script>

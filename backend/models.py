@@ -31,6 +31,7 @@ class LyricsManualRequest(BaseModel):
 
 
 class VoiceProfile(BaseModel):
+    name: Optional[str] = None
     lowestFrequency: Optional[float] = None
     highestFrequency: Optional[float] = None
     breakPointFrequency: Optional[float] = None

@@ -102,6 +102,7 @@ def process(song_id: int, req: ProcessRequest):
     db.update_song(
         song_id,
         status="pending",
+        profile_name=req.voice_profile.name,
         profile_lowest_hz=req.voice_profile.lowestFrequency,
         profile_highest_hz=req.voice_profile.highestFrequency,
         profile_break_hz=req.voice_profile.breakPointFrequency,
@@ -122,6 +123,7 @@ def get_song(song_id: int):
     if song is None:
         raise HTTPException(404, "Song not found")
     song["lyric_lines"] = db.get_lyric_lines(song_id)
+    song["lyric_words"] = db.get_lyric_words(song_id)
     song["notes"] = db.get_notes(song_id)
     return song
 

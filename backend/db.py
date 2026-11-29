@@ -24,9 +24,11 @@ CREATE TABLE IF NOT EXISTS songs (
   status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN
     ('draft','pending','downloading','separating','extracting_pitch','computing_zones','done','error')),
   error_message TEXT,
+  profile_name TEXT,
   profile_lowest_hz REAL,
   profile_highest_hz REAL,
   profile_break_hz REAL,
+  resolved_break_hz REAL,
   break_point_is_estimated INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT
@@ -41,6 +43,19 @@ CREATE TABLE IF NOT EXISTS lyric_lines (
   text TEXT NOT NULL,
   zone TEXT,
   UNIQUE(song_id, line_index)
+);
+
+-- Word/character-level breakdown within each lyric_lines row, only
+-- populated for synced (timed) lyrics. start_char/end_char are offsets
+-- into that line's own text, same coordinate system notes use.
+CREATE TABLE IF NOT EXISTS lyric_words (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+  line_index INTEGER NOT NULL,
+  start_char INTEGER NOT NULL,
+  end_char INTEGER NOT NULL,
+  zone TEXT,
+  UNIQUE(song_id, line_index, start_char)
 );
 
 CREATE TABLE IF NOT EXISTS notes (
@@ -72,8 +87,22 @@ def init_db():
     try:
         conn.executescript(SCHEMA)
         conn.commit()
+        _migrate_add_missing_columns(conn)
     finally:
         conn.close()
+
+
+def _migrate_add_missing_columns(conn):
+    """CREATE TABLE IF NOT EXISTS doesn't add columns to a table that
+    already existed from an earlier version of the schema - handle that
+    here so upgrading doesn't require deleting the database."""
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(songs)")}
+    if "profile_name" not in existing:
+        conn.execute("ALTER TABLE songs ADD COLUMN profile_name TEXT")
+        conn.commit()
+    if "resolved_break_hz" not in existing:
+        conn.execute("ALTER TABLE songs ADD COLUMN resolved_break_hz REAL")
+        conn.commit()
 
 
 def recover_interrupted_jobs():
@@ -198,6 +227,37 @@ def get_lyric_lines(song_id):
     try:
         rows = conn.execute(
             "SELECT * FROM lyric_lines WHERE song_id = ? ORDER BY line_index",
+            (song_id,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+# --- lyric words (word/character-level breakdown) ---
+
+def replace_lyric_words(song_id, words):
+    """words: list of {line_index, start_char, end_char, zone}"""
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM lyric_words WHERE song_id = ?", (song_id,))
+        if words:
+            conn.executemany(
+                """INSERT INTO lyric_words (song_id, line_index, start_char, end_char, zone)
+                   VALUES (?, ?, ?, ?, ?)""",
+                [(song_id, w["line_index"], w["start_char"], w["end_char"], w.get("zone"))
+                 for w in words],
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_lyric_words(song_id):
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM lyric_words WHERE song_id = ? ORDER BY line_index, start_char",
             (song_id,),
         ).fetchall()
         return [dict(r) for r in rows]

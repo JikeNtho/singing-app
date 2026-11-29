@@ -31,6 +31,15 @@ _SUFFIX_KEYWORDS = re.compile(
 )
 _SEPARATORS = re.compile(r"\s[-–—|]\s")
 
+# Word/character tokenizer for per-word coloring: CJK characters (Han,
+# Hiragana/Katakana, Hangul) are each their own token - there's usually no
+# whitespace between them and each is roughly one sung syllable/note in
+# practice - while runs of anything else (Latin words, digits, punctuation)
+# are kept together as one token. Whitespace itself is not a token; it's
+# left as an uncolored gap when rendering.
+_CJK_CHAR = "一-鿿㐀-䶿぀-ヿ가-힯"
+_TOKEN_PATTERN = re.compile(f"[{_CJK_CHAR}]|[^\\s{_CJK_CHAR}]+")
+
 
 def parse_title_artist(raw_title):
     """Best-effort split of a messy YouTube title into (artist, title).
@@ -197,6 +206,21 @@ def _zone_for_window(times, f0, voiced_flag, start_time, end_time, break_hz):
     return "chest" if semitone_distance < 0 else "head"
 
 
+def _words_for_line(times, f0, voiced_flag, line_text, line_start, line_end, break_hz):
+    """Splits a lyric line into word/character tokens and estimates each
+    one's zone by proportionally dividing the line's known time window
+    by character position - lrclib only gives one timestamp per line, so
+    there's no real per-word timing to read; this is a heuristic."""
+    total_len = len(line_text) or 1
+    words = []
+    for match in _TOKEN_PATTERN.finditer(line_text):
+        token_start = line_start + (match.start() / total_len) * (line_end - line_start)
+        token_end = line_start + (match.end() / total_len) * (line_end - line_start)
+        zone = _zone_for_window(times, f0, voiced_flag, token_start, token_end, break_hz)
+        words.append({"start_char": match.start(), "end_char": match.end(), "zone": zone})
+    return words
+
+
 def _resolve_break_hz(profile):
     lowest = profile.get("lowestFrequency")
     highest = profile.get("highestFrequency")
@@ -239,11 +263,12 @@ def run_stage_b(song_id):
             "breakPointFrequency": song.get("profile_break_hz"),
         }
         break_hz, is_estimated = _resolve_break_hz(profile)
-        db.update_song(song_id, break_point_is_estimated=1 if is_estimated else 0)
+        db.update_song(song_id, break_point_is_estimated=1 if is_estimated else 0, resolved_break_hz=break_hz)
 
         duration = song.get("duration_seconds") or (times[-1] if len(times) else 0.0)
 
         lines_to_store = []
+        words_to_store = []
         if lyrics_type == "synced":
             for i, line in enumerate(raw_lines):
                 start_time = line["start_time"]
@@ -256,9 +281,12 @@ def run_stage_b(song_id):
                     "text": line["text"],
                     "zone": zone,
                 })
+                for word in _words_for_line(times, f0, voiced_flag, line["text"], start_time, end_time, break_hz):
+                    words_to_store.append({"line_index": i, **word})
         else:
             # plain or manually-pasted lyrics: no timing available, so
-            # every line is shown unscored rather than guessed at.
+            # every line is shown unscored rather than guessed at (and
+            # there's nothing to subdivide into words either).
             for i, text in enumerate(raw_lines):
                 lines_to_store.append({
                     "line_index": i, "start_time": 0.0, "end_time": 0.0,
@@ -266,6 +294,7 @@ def run_stage_b(song_id):
                 })
 
         db.replace_lyric_lines(song_id, lines_to_store)
+        db.replace_lyric_words(song_id, words_to_store)
         db.update_song(song_id, status="done")
 
     except Exception as exc:  # noqa: BLE001 - want to surface any failure to the UI

@@ -4,7 +4,6 @@
 
 (function () {
   const BACKEND_URL = 'http://localhost:8800';
-  const PROFILE_STORAGE_KEY = 'singingAssistant.voiceProfile';
   const POLL_INTERVAL_MS = 3000;
 
   const STATUS_KEYS = {
@@ -53,15 +52,6 @@
       throw new Error(message);
     }
     return body;
-  }
-
-  function getSavedVoiceProfile() {
-    try {
-      const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (err) {
-      return null;
-    }
   }
 
   // ============================================================
@@ -150,11 +140,31 @@
   const manualLyricsTextarea = document.getElementById('songs-manual-lyrics-text');
   const pasteLyricsBtn = document.getElementById('songs-paste-lyrics-btn');
   const startAnalysisBtn = document.getElementById('songs-start-analysis-btn');
+  const profilePicker = document.getElementById('songs-profile-picker');
+  const profileSelect = document.getElementById('songs-profile-select');
+  const noProfilesHint = document.getElementById('songs-no-profiles-hint');
+
+  function populateProfilePicker() {
+    const profiles = Profiles.list();
+    profileSelect.innerHTML = '';
+    profiles.forEach((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      profileSelect.appendChild(opt);
+    });
+    const activeId = Profiles.getActiveId();
+    if (activeId) profileSelect.value = activeId;
+
+    profilePicker.hidden = profiles.length === 0;
+    noProfilesHint.hidden = profiles.length > 0;
+  }
 
   function renderLyricsPreview(previewLines) {
     lyricsPreviewText.textContent = previewLines.join('\n');
     lyricsPreviewSection.hidden = false;
     manualPasteSection.hidden = true;
+    populateProfilePicker();
   }
 
   searchLyricsBtn.addEventListener('click', async () => {
@@ -208,11 +218,8 @@
 
   startAnalysisBtn.addEventListener('click', async () => {
     if (!currentSongId) return;
-    const profile = getSavedVoiceProfile();
-    if (!profile) {
-      const proceed = window.confirm(I18N.t('songsNoProfileWarning'));
-      if (!proceed) return;
-    }
+    const profile = Profiles.get(profileSelect.value); // null if no profiles exist at all
+    if (profile) Profiles.setActiveId(profile.id); // remember choice for next time
     confirmError.textContent = '';
     startAnalysisBtn.disabled = true;
     try {
@@ -220,6 +227,7 @@
         method: 'POST',
         body: JSON.stringify({
           voice_profile: {
+            name: profile ? profile.name : null,
             lowestFrequency: profile ? profile.lowestFrequency : null,
             highestFrequency: profile ? profile.highestFrequency : null,
             breakPointFrequency: profile ? profile.breakPointFrequency : null,
@@ -273,6 +281,7 @@
   // Detail view (colored lyrics + notes)
   // ============================================================
   const detailTitleEl = document.getElementById('songs-detail-title');
+  const detailProfileInfoEl = document.getElementById('songs-detail-profile-info');
   const detailBreakBannerEl = document.getElementById('songs-detail-break-banner');
   const detailLyricsEl = document.getElementById('songs-detail-lyrics');
   const deleteBtn = document.getElementById('songs-delete-btn');
@@ -285,22 +294,73 @@
     unknown: 'songsZoneUnknown',
   };
 
+  function renderProfileInfo(song) {
+    if (!song.profile_name && song.resolved_break_hz == null) {
+      detailProfileInfoEl.textContent = I18N.t('songsNoProfileUsedLabel');
+      return;
+    }
+    const parts = [];
+    if (song.profile_name) {
+      parts.push(`${I18N.t('songsColoredForLabel')} ${song.profile_name}`);
+    }
+    if (song.resolved_break_hz != null) {
+      const note = PitchEngine.frequencyToNote(song.resolved_break_hz);
+      parts.push(`${I18N.t('songsBreakPointUsedLabel')} ${note} (${song.resolved_break_hz.toFixed(1)} Hz)`);
+    }
+    detailProfileInfoEl.textContent = parts.join(' · ');
+  }
+
+  // Renders one line's text as colored word/character spans using
+  // song.lyric_words (when available for synced lyrics), reconstructing
+  // the original text exactly (gap characters like spaces are plain,
+  // uncolored text nodes) so character offsets used by notes stay valid.
+  function renderLineText(container, line, wordsForLine) {
+    if (!wordsForLine || wordsForLine.length === 0) {
+      const span = document.createElement('span');
+      span.className = `word zone-${line.zone || 'unknown'}`;
+      span.title = I18N.t(ZONE_KEYS[line.zone] || 'songsZoneUnknown');
+      span.textContent = line.text;
+      container.appendChild(span);
+      return;
+    }
+    let cursor = 0;
+    wordsForLine.forEach((word) => {
+      if (word.start_char > cursor) {
+        container.appendChild(document.createTextNode(line.text.slice(cursor, word.start_char)));
+      }
+      const span = document.createElement('span');
+      span.className = `word zone-${word.zone || 'unknown'}`;
+      span.title = I18N.t(ZONE_KEYS[word.zone] || 'songsZoneUnknown');
+      span.textContent = line.text.slice(word.start_char, word.end_char);
+      container.appendChild(span);
+      cursor = word.end_char;
+    });
+    if (cursor < line.text.length) {
+      container.appendChild(document.createTextNode(line.text.slice(cursor)));
+    }
+  }
+
   function renderDetail(song) {
     currentSongId = song.id;
     showView('detail');
     detailTitleEl.textContent = [song.title, song.artist].filter(Boolean).join(' — ');
+    renderProfileInfo(song);
     detailBreakBannerEl.hidden = !song.break_point_is_estimated;
+
+    const wordsByLine = {};
+    (song.lyric_words || []).forEach((w) => {
+      (wordsByLine[w.line_index] = wordsByLine[w.line_index] || []).push(w);
+    });
 
     detailLyricsEl.innerHTML = '';
     (song.lyric_lines || []).forEach((line) => {
       const lineEl = document.createElement('div');
-      lineEl.className = `lyric-line zone-${line.zone || 'unknown'}`;
+      lineEl.className = 'lyric-line';
       lineEl.dataset.lineIndex = line.line_index;
-      lineEl.title = I18N.t(ZONE_KEYS[line.zone] || 'songsZoneUnknown');
 
       const textEl = document.createElement('span');
       textEl.className = 'lyric-line-text';
-      textEl.textContent = line.text;
+      renderLineText(textEl, line, wordsByLine[line.line_index]);
       lineEl.appendChild(textEl);
 
       const notesEl = document.createElement('div');
