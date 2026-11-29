@@ -5,3 +5,4 @@ backend/data/tmp/
 backend/*.log
 __pycache__/
 *.pyc
+server.log

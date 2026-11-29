@@ -1,0 +1,256 @@
+// Renders a song as 简谱: a row of notes above a row of lyric characters,
+// each note colored by which register the active voice profile puts it in.
+// Also handles tap-to-hear playback and transposition.
+//
+// Every (note, character) pair is one column, which is what makes a
+// misaligned transcription visible at a glance - and what gives the editor
+// a touch target later.
+
+const ScoreView = (() => {
+  const DEFAULT_TEMPO = 72;
+  const DEFAULT_NOTE_SECONDS = 0.6;
+
+  let activeSong = null;
+  let playTimers = [];
+
+  // --- audio ---------------------------------------------------------------
+
+  function stopPlayback() {
+    playTimers.forEach((t) => clearTimeout(t));
+    playTimers = [];
+    document.querySelectorAll('.sv-col.playing').forEach((el) => el.classList.remove('playing'));
+  }
+
+  // A plain triangle tone with a short fade: enough to check a pitch by ear,
+  // and no sample loading on a phone.
+  function playTone(hz, seconds) {
+    if (!hz) return;
+    const ctx = PitchEngine.getAudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = hz;
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.02);
+    gain.gain.setValueAtTime(0.22, now + Math.max(0.05, seconds - 0.08));
+    gain.gain.linearRampToValueAtTime(0, now + seconds);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + seconds + 0.02);
+  }
+
+  function beatSeconds(song) {
+    const tempo = song && song.tempo ? song.tempo : DEFAULT_TEMPO;
+    return 60 / tempo;
+  }
+
+  function playNote(song, note) {
+    const midi = Jianpu.noteToMidi(note, song.keyWritten, song.octaveShift, song.transposeSemis);
+    if (midi == null) return;
+    playTone(Jianpu.midiToHz(midi), Math.max(0.25, (note.beats || 1) * beatSeconds(song) * 0.9));
+  }
+
+  function playLine(song, line, lineEl) {
+    stopPlayback();
+    let offsetMs = 0;
+    (line.notes || []).forEach((note, index) => {
+      const durationMs = (note.beats || 1) * beatSeconds(song) * 1000;
+      playTimers.push(setTimeout(() => {
+        playNote(song, note);
+        const columns = lineEl.querySelectorAll('.sv-col');
+        columns.forEach((c) => c.classList.remove('playing'));
+        if (columns[index]) columns[index].classList.add('playing');
+      }, offsetMs));
+      offsetMs += durationMs;
+    });
+    playTimers.push(setTimeout(stopPlayback, offsetMs + 200));
+  }
+
+  // --- note glyphs ---------------------------------------------------------
+
+  // Builds the printed form of a note: the digit, octave dots above or
+  // below, an accidental, and the duration's underlines/dashes/dot.
+  function noteGlyph(note) {
+    const wrap = document.createElement('span');
+    wrap.className = 'sv-note-glyph';
+
+    const dotsAbove = document.createElement('span');
+    dotsAbove.className = 'sv-dots sv-dots-above';
+    dotsAbove.textContent = note.oct > 0 ? '•'.repeat(note.oct) : '';
+
+    const core = document.createElement('span');
+    core.className = 'sv-note-core';
+    const parts = Jianpu.durationParts(note.beats || 1);
+    const accidental = note.acc === 1 ? '♯' : note.acc === -1 ? '♭' : '';
+    core.textContent = `${accidental}${note.deg}${parts.dot ? '·' : ''}`;
+    if (parts.underlines > 0) core.classList.add(`sv-beam-${parts.underlines}`);
+
+    const dotsBelow = document.createElement('span');
+    dotsBelow.className = 'sv-dots sv-dots-below';
+    dotsBelow.textContent = note.oct < 0 ? '•'.repeat(-note.oct) : '';
+
+    wrap.append(dotsAbove, core, dotsBelow);
+
+    // Dashes are their own columns visually, but belong to this note.
+    if (parts.dashes > 0) {
+      const dashes = document.createElement('span');
+      dashes.className = 'sv-dashes';
+      dashes.textContent = ' —'.repeat(parts.dashes);
+      wrap.appendChild(dashes);
+    }
+    return wrap;
+  }
+
+  // --- rendering -----------------------------------------------------------
+
+  function renderLine(song, line, profile) {
+    const lineEl = document.createElement('div');
+    lineEl.className = 'sv-line';
+    lineEl.dataset.lineId = line.id;
+
+    const strip = document.createElement('div');
+    strip.className = 'sv-strip';
+
+    (line.notes || []).forEach((note, index) => {
+      const col = document.createElement('button');
+      col.type = 'button';
+      col.className = 'sv-col';
+      col.dataset.noteIndex = String(index);
+
+      const midi = Jianpu.noteToMidi(note, song.keyWritten, song.octaveShift, song.transposeSemis);
+      const zone = Jianpu.zoneOf(midi, profile);
+      const range = Jianpu.rangeFlag(midi, profile);
+
+      const noteCell = document.createElement('span');
+      noteCell.className = `sv-note zone-${zone || 'unknown'}`;
+      if (range) noteCell.classList.add(`sv-range-${range}`);
+      if (note.conf === 'low' || (note.warn || []).length) noteCell.classList.add('sv-unsure');
+      noteCell.appendChild(noteGlyph(note));
+
+      const lyricCell = document.createElement('span');
+      lyricCell.className = 'sv-lyric';
+      // textContent, never innerHTML: lyrics come from OCR or the user.
+      lyricCell.textContent = note.deg === 0
+        ? ''
+        : (line.text || '').slice(note.cs, note.ce) || '';
+
+      col.append(noteCell, lyricCell);
+
+      if (midi != null) {
+        const label = `${Jianpu.midiToName(midi)} · ${I18N.t('sv' + (zone ? zone[0].toUpperCase() + zone.slice(1) : 'Unknown'))}`;
+        col.title = label;
+        col.setAttribute('aria-label', label);
+      }
+      col.addEventListener('click', () => playNote(song, note));
+      strip.appendChild(col);
+    });
+
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'sv-play-line';
+    playBtn.textContent = '▶';
+    playBtn.title = I18N.t('svPlayLine');
+    playBtn.setAttribute('aria-label', I18N.t('svPlayLine'));
+    playBtn.addEventListener('click', () => playLine(song, line, lineEl));
+
+    lineEl.append(strip, playBtn);
+    return lineEl;
+  }
+
+  function renderHeader(song, profile, container, onChange) {
+    const header = document.createElement('div');
+    header.className = 'sv-header';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'sv-title';
+    titleEl.textContent = [song.title, song.artist].filter(Boolean).join(' — ');
+
+    const keyRow = document.createElement('div');
+    keyRow.className = 'sv-key-row';
+
+    const sounding = song.keyWritten
+      ? Jianpu.soundingKeyFromSemis(song.keyWritten, song.transposeSemis || 0)
+      : null;
+
+    const keyLabel = document.createElement('span');
+    keyLabel.className = 'sv-key';
+    keyLabel.textContent = sounding ? Jianpu.formatKeyMark(sounding) : '—';
+
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.textContent = '−';
+    down.title = I18N.t('svTransposeDown');
+    down.addEventListener('click', () => onChange((song.transposeSemis || 0) - 1));
+
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.textContent = '+';
+    up.title = I18N.t('svTransposeUp');
+    up.addEventListener('click', () => onChange((song.transposeSemis || 0) + 1));
+
+    const offset = document.createElement('span');
+    offset.className = 'sv-offset';
+    const semis = song.transposeSemis || 0;
+    offset.textContent = semis === 0
+      ? I18N.t('svOriginalKey')
+      : `${semis > 0 ? '+' : ''}${semis}`;
+
+    keyRow.append(down, keyLabel, up, offset);
+
+    const profileEl = document.createElement('div');
+    profileEl.className = 'sv-profile hint small';
+    if (!profile) {
+      profileEl.textContent = I18N.t('svNoProfile');
+    } else if (!profile.primoFrequency || !profile.secondoFrequency) {
+      profileEl.textContent = I18N.t('svProfileIncomplete');
+    } else {
+      profileEl.textContent = `${profile.name} · ${profile.primoNote || '?'} / ${profile.secondoNote || '?'}`;
+    }
+
+    header.append(titleEl, keyRow, profileEl);
+    container.appendChild(header);
+  }
+
+  function renderLegend(container) {
+    const legend = document.createElement('div');
+    legend.className = 'sv-legend';
+    [['chest', 'svChest'], ['mixed', 'svMixed'], ['head', 'svHead']].forEach(([zone, key]) => {
+      const item = document.createElement('span');
+      item.className = 'sv-legend-item';
+      const swatch = document.createElement('span');
+      swatch.className = `sv-swatch zone-${zone}`;
+      const label = document.createElement('span');
+      label.textContent = I18N.t(key);
+      item.append(swatch, label);
+      legend.appendChild(item);
+    });
+    container.appendChild(legend);
+  }
+
+  // Renders `song` into `container`. `onChange(newTransposeSemis)` is called
+  // when the user transposes, so the caller can persist and re-render.
+  function render(song, container, onChange) {
+    stopPlayback();
+    activeSong = song;
+    container.textContent = '';
+
+    const profile = Profiles.getActive();
+    renderHeader(song, profile, container, onChange);
+    renderLegend(container);
+
+    const body = document.createElement('div');
+    body.className = 'sv-body';
+    (song.lines || []).forEach((line) => body.appendChild(renderLine(song, line, profile)));
+    container.appendChild(body);
+
+    if (!(song.lines || []).length) {
+      const empty = document.createElement('p');
+      empty.className = 'hint';
+      empty.textContent = I18N.t('svEmptySong');
+      container.appendChild(empty);
+    }
+  }
+
+  return { render, stopPlayback, playNote, playLine, getActiveSong: () => activeSong };
+})();

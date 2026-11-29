@@ -115,14 +115,25 @@ const PitchEngine = (() => {
 
   // Starts (or reuses) the shared mic/AudioContext and begins calling
   // onFrame(null | {frequency, note, clarity}) on every animation frame.
+  // The one AudioContext for the whole app. iOS Safari limits how many can
+  // exist, so score playback shares this rather than creating its own.
+  // Call it from inside a user gesture: that is what lets iOS start audio.
+  function getAudioContext() {
+    if (!audioContext) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioContext.state === 'suspended') {
+      audioContext.resume();
+    }
+    return audioContext;
+  }
+
   // Must be called synchronously from inside a user-gesture click handler.
   async function start(onFrame) {
     frameCallback = onFrame;
     listenerCount++;
 
-    if (!audioContext) {
-      audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    }
+    getAudioContext();
     if (audioContext.state === 'suspended') {
       await audioContext.resume();
     }
@@ -165,5 +176,5 @@ const PitchEngine = (() => {
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  return { start, stop, frequencyToNote, noteToFrequency, NOTE_NAMES };
+  return { start, stop, getAudioContext, frequencyToNote, noteToFrequency, NOTE_NAMES };
 })();

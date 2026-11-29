@@ -15,6 +15,7 @@
   <div class="tabs">
     <button class="tab-btn active" data-tab="live" data-i18n="tabLive">Live Pitch</button>
     <button class="tab-btn" data-tab="profile" data-i18n="tabProfile">Voice Profile</button>
+    <button class="tab-btn" data-tab="songbook" data-i18n="tabSongbook">Songbook</button>
   </div>
 
   <section id="tab-live" class="tab-panel active">
@@ -125,6 +126,21 @@
   </section>
 
 
+  <section id="tab-songbook" class="tab-panel">
+    <div id="sb-view-list">
+      <button id="sb-add-demo" data-i18n="sbAddSample">Add a sample song</button>
+      <p class="hint small" data-i18n="sbScanComingSoon">Scanning a 简谱 photo isn't built yet — the sample is here so you can see how a score looks.</p>
+      <div id="sb-list" class="song-list"></div>
+      <p id="sb-empty" class="hint" data-i18n="sbEmpty" hidden>No songs yet.</p>
+    </div>
+
+    <div id="sb-view-song" hidden>
+      <button id="sb-back" class="back-btn" data-i18n="sbBack">← Back</button>
+      <div id="sb-score" class="score"></div>
+      <button id="sb-delete" class="danger-btn" data-i18n="sbDelete">Delete song</button>
+    </div>
+  </section>
+
   <script src="i18n.js"></script>
   <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
        migration needs the voice-type presets and note/frequency conversion. -->
@@ -133,6 +149,10 @@
   <script src="profiles.js"></script>
   <script src="live-pitch.js"></script>
   <script src="voice-profile.js"></script>
+  <script src="jianpu.js"></script>
+  <script src="songdb.js"></script>
+  <script src="score-view.js"></script>
+  <script src="songbook.js"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');
@@ -145,6 +165,7 @@
         // leave a stale animation loop running in the background.
         if (window.LivePitchTab) window.LivePitchTab.stop();
         if (window.VoiceProfileTab) window.VoiceProfileTab.stop();
+        if (window.SongbookTab) window.SongbookTab.stop();
 
         tabButtons.forEach((b) => b.classList.toggle('active', b === btn));
         tabPanels.forEach((p) => p.classList.toggle('active', p.id === `tab-${target}`));

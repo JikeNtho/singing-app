@@ -424,3 +424,183 @@ textarea {
 .review-banner button {
   margin: 0;
 }
+
+/* ===================== Songbook / score view ===================== */
+
+.song-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.8rem;
+  margin: 0 0 0.6rem;
+  background: #1e1e1e;
+  border: 1px solid #333;
+  border-radius: 6px;
+  color: #eee;
+}
+
+.song-card-title { font-size: 1.05rem; }
+.song-card-meta { font-size: 0.8rem; color: #888; margin-top: 0.2rem; }
+
+.sv-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #121212;
+  padding: 0.4rem 0 0.6rem;
+  border-bottom: 1px solid #333;
+}
+
+.sv-title { font-size: 1.1rem; font-weight: bold; }
+
+.sv-key-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.sv-key-row button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.sv-key {
+  font-size: 1.1rem;
+  font-weight: bold;
+  min-width: 4.5rem;
+  text-align: center;
+}
+
+.sv-offset { font-size: 0.8rem; color: #888; }
+.sv-profile { margin: 0.4rem 0 0; }
+
+.sv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin: 0.7rem 0 0.2rem;
+  font-size: 0.8rem;
+  color: #aaa;
+}
+
+.sv-legend-item { display: flex; align-items: center; gap: 0.3rem; }
+
+.sv-swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* --- one line of music: a scrollable strip of columns + a play button --- */
+
+.sv-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  /* Generous separation: each line is really two stacked rows, and more
+     annotation rows land above the notes later. */
+  margin: 1.6rem 0;
+}
+
+.sv-strip {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.15rem;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding-bottom: 0.2rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+/* Each (note, character) pair is one column and one touch target. */
+.sv-col {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.2rem 0.1rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: #eee;
+  cursor: pointer;
+}
+
+.sv-col:active { border-color: #555; }
+.sv-col.playing { border-color: #4ade80; background: #1e3a2a; }
+
+.sv-note {
+  display: flex;
+  justify-content: center;
+  min-width: 1.9rem;
+  padding: 0.15rem 0.25rem;
+  border-radius: 4px;
+  font-size: 1.05rem;
+  line-height: 1.1;
+}
+
+.sv-note-glyph {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+/* Octave dots sit directly above and below the digit, which is how 简谱
+   prints them - and is why they must not be confused with a duration dot,
+   which goes to the right of the number. */
+.sv-dots {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.5rem;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+
+.sv-dots-above { bottom: 100%; }
+.sv-dots-below { top: 100%; }
+
+.sv-note-core { font-variant-numeric: tabular-nums; }
+
+/* Underlines beneath the digit halve the duration, one line per halving. */
+.sv-beam-1 { border-bottom: 1px solid currentColor; }
+.sv-beam-2 { border-bottom: 3px double currentColor; }
+
+.sv-dashes { margin-left: 0.15rem; opacity: 0.75; }
+
+.sv-lyric {
+  font-size: 1.05rem;
+  line-height: 1.3;
+  min-height: 1.3em;
+}
+
+/* A note the scanner wasn't sure about, or that failed a check. */
+.sv-unsure { text-decoration: underline dotted #eab308 2px; text-underline-offset: 3px; }
+
+/* Out of the singer's range is shown alongside the zone colour, not
+   instead of it: a note can be both head voice and out of reach. */
+.sv-range-above,
+.sv-range-below { outline: 2px dotted #f87171; outline-offset: 1px; }
+
+.sv-play-line {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.score .zone-unknown { background: transparent; color: #bbb; box-shadow: none; }
