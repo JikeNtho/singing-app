@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29c';
+  const BUILD = 'score-view 2026-11-29d';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -50,14 +50,16 @@ const ScoreView = (() => {
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.value = hz;
-    const start = ctx.currentTime + 0.03;
-    const end = start + seconds;
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
-    gain.gain.setValueAtTime(0.22, Math.max(start + 0.03, end - 0.08));
+    // Start immediately rather than scheduling ahead, and keep the envelope
+    // to a single fade-out. Every extra scheduled event is another way for
+    // a note to end up silent, and none of them buy anything audible here.
+    const now = ctx.currentTime;
+    const end = now + seconds;
+    gain.gain.setValueAtTime(0.25, now);
     gain.gain.linearRampToValueAtTime(0, end);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(start);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
     osc.stop(end + 0.02);
   }
 
@@ -317,6 +319,24 @@ const ScoreView = (() => {
     }
     log('state after resume', ctx.state);
     log('sampleRate', ctx.sampleRate);
+    // 0 means the context has no usable output - the single most useful
+    // number here, and it can be 0 while everything else looks healthy.
+    log('output channels', ctx.destination.maxChannelCount);
+
+    // The simplest possible tone: no gain node, no envelope, no scheduling.
+    // If this is silent but the numbers above look fine, the problem is
+    // where the context's output is being routed, not in our code.
+    try {
+      const bare = ctx.createOscillator();
+      bare.frequency.value = 880;
+      bare.connect(ctx.destination);
+      bare.start();
+      bare.stop(ctx.currentTime + 0.4);
+      log('bare 880Hz tone', 'started (should beep now)');
+    } catch (err) {
+      log('bare tone threw', err.message);
+    }
+    await new Promise((r) => setTimeout(r, 700));
 
     const t0 = ctx.currentTime;
     log('currentTime', t0.toFixed(3));
