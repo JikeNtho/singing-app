@@ -21,23 +21,41 @@ const ScoreView = (() => {
     document.querySelectorAll('.sv-col.playing').forEach((el) => el.classList.remove('playing'));
   }
 
+  // An AudioContext created outside a user gesture starts suspended, and
+  // resume() is asynchronous. Scheduling against currentTime before it has
+  // actually resumed puts the whole envelope in the past, so the note plays
+  // silently - which is exactly what "I clicked it and heard nothing" is.
+  // Await the resume, then schedule a hair into the future.
+  async function ensureRunningContext() {
+    const ctx = PitchEngine.getAudioContext();
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch (err) {
+        console.error('could not start audio', err);
+      }
+    }
+    return ctx;
+  }
+
   // A plain triangle tone with a short fade: enough to check a pitch by ear,
   // and no sample loading on a phone.
-  function playTone(hz, seconds) {
+  async function playTone(hz, seconds) {
     if (!hz) return;
-    const ctx = PitchEngine.getAudioContext();
+    const ctx = await ensureRunningContext();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.value = hz;
-    const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.02);
-    gain.gain.setValueAtTime(0.22, now + Math.max(0.05, seconds - 0.08));
-    gain.gain.linearRampToValueAtTime(0, now + seconds);
+    const start = ctx.currentTime + 0.03;
+    const end = start + seconds;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
+    gain.gain.setValueAtTime(0.22, Math.max(start + 0.03, end - 0.08));
+    gain.gain.linearRampToValueAtTime(0, end);
     osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + seconds + 0.02);
+    osc.start(start);
+    osc.stop(end + 0.02);
   }
 
   function beatSeconds(song) {
@@ -122,20 +140,32 @@ const ScoreView = (() => {
       const zone = Jianpu.zoneOf(midi, profile);
       const range = Jianpu.rangeFlag(midi, profile);
 
+      // The 简谱 digit. It deliberately does NOT change when you transpose:
+      // in 简谱 the number is a scale degree, so re-keying the song leaves
+      // the numbers alone. The letter name below is what moves.
       const noteCell = document.createElement('span');
-      noteCell.className = `sv-note zone-${zone || 'unknown'}`;
-      if (range) noteCell.classList.add(`sv-range-${range}`);
+      noteCell.className = 'sv-note';
       if (note.conf === 'low' || (note.warn || []).length) noteCell.classList.add('sv-unsure');
       noteCell.appendChild(noteGlyph(note));
 
+      // The sounding pitch, which does follow transposition.
+      const letterCell = document.createElement('span');
+      letterCell.className = 'sv-letter';
+      letterCell.textContent = midi == null
+        ? ''
+        : Jianpu.midiToName(midi, song.keyWritten && song.keyWritten.accidental === 'b');
+
+      // Zone colouring lives on the lyric, so the colour sits on the word
+      // you actually sing.
       const lyricCell = document.createElement('span');
-      lyricCell.className = 'sv-lyric';
+      lyricCell.className = `sv-lyric zone-${zone || 'unknown'}`;
+      if (range) lyricCell.classList.add(`sv-range-${range}`);
       // textContent, never innerHTML: lyrics come from OCR or the user.
       lyricCell.textContent = note.deg === 0
         ? ''
         : (line.text || '').slice(note.cs, note.ce) || '';
 
-      col.append(noteCell, lyricCell);
+      col.append(noteCell, letterCell, lyricCell);
 
       if (midi != null) {
         const label = `${Jianpu.midiToName(midi)} · ${I18N.t('sv' + (zone ? zone[0].toUpperCase() + zone.slice(1) : 'Unknown'))}`;
