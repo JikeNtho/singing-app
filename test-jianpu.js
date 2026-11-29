@@ -117,5 +117,51 @@ check('1.5 beats is a dot', J.durationParts(1.5).dot, true);
 check('3 beats is two dashes', J.durationParts(3).dashes, 2);
 check('triplet falls through unmarked', J.durationParts(1 / 3).underlines, 0);
 
+
+// --- span remapping when lyrics change ---------------------------------
+console.log('span remapping');
+{
+  const notes = (text) => Array.from(text).map((_, i) => ({ cs: i, ce: i + 1, deg: 1 }));
+  const chars = (text, spans) => spans.map((s) => text.slice(s.cs, s.ce)).join('|');
+
+  // Inserting a character in the middle pushes later notes along.
+  let before = '我已經不能';
+  let after = '我已經真不能';
+  let out = J.remapSpans(before, after, notes(before), 'cs', 'ce');
+  check('insert shifts later anchors', chars(after, out), '我|已|經|不|能');
+
+  // Deleting a character pulls them back.
+  before = '我已經不能';
+  after = '我已不能';
+  out = J.remapSpans(before, after, notes(before), 'cs', 'ce');
+  check('delete keeps surviving anchors', chars(after, out).replace(/\|+/g, '|'), '我|已|不|能');
+
+  // Replacing the whole line leaves notes parked, not scrambled.
+  out = J.remapSpans('我已經', '完全不同', notes('我已經'), 'cs', 'ce');
+  check('full replacement stays in bounds',
+    out.every((s) => s.cs >= 0 && s.ce <= '完全不同'.length), true);
+
+  // Appending leaves every existing anchor untouched.
+  before = '小星星';
+  after = '小星星亮';
+  out = J.remapSpans(before, after, notes(before), 'cs', 'ce');
+  check('append leaves anchors put', chars(after, out), '小|星|星');
+
+  // Annotations use different field names but the same function.
+  const ann = [{ startChar: 1, endChar: 3 }];
+  out = J.remapSpans('我已經不能', '我真已經不能', ann, 'startChar', 'endChar');
+  check('annotation span follows its text',
+    '我真已經不能'.slice(out[0].startChar, out[0].endChar), '已經');
+
+  // A span whose characters are all deleted must be flagged, not silently
+  // re-pointed at someone else's word - the editor uses this to ask.
+  out = J.remapSpans('我已經不能', '我不能',
+    [{ cs: 1, ce: 3 }, { cs: 3, ce: 4 }], 'cs', 'ce');
+  check('deleted span is flagged', out[0].lostAnchor, true);
+  check('surviving span is not flagged', out[1].lostAnchor, false);
+  check('surviving span still points at the right word',
+    '我不能'.slice(out[1].cs, out[1].ce), '不');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

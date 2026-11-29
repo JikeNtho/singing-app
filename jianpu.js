@@ -175,8 +175,93 @@ const Jianpu = (() => {
     return bestDelta < 0.01 ? best : { beats, underlines: 0, dashes: 0, dot: false };
   }
 
+  // --- remapping spans when lyric text changes ----------------------------
+
+  // Notes and annotations are anchored to character offsets within a line.
+  // When the line's text is edited those offsets have to move with it, or
+  // every note silently points at the wrong word. One function does it for
+  // both, so the two can never drift apart.
+  //
+  // Works over code points, not UTF-16 units: Han characters above U+FFFF
+  // are real in lyrics and would otherwise shift everything by one.
+
+  function lcsPairs(a, b) {
+    const n = a.length;
+    const m = b.length;
+    const table = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        table[i][j] = a[i] === b[j]
+          ? table[i + 1][j + 1] + 1
+          : Math.max(table[i + 1][j], table[i][j + 1]);
+      }
+    }
+    const pairs = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { pairs.push([i, j]); i++; j++; }
+      else if (table[i + 1][j] >= table[i][j + 1]) i++;
+      else j++;
+    }
+    return pairs;
+  }
+
+  // Per-character map: new index of each old character, or null if it was
+  // deleted. Boundary logic lives in remapSpans, because a span's start and
+  // end must anchor in OPPOSITE directions - anchoring both forwards makes
+  // an end boundary swallow text inserted just after it.
+  function buildIndexMap(oldText, newText) {
+    const a = Array.from(oldText);
+    const map = new Array(a.length).fill(null);
+    lcsPairs(a, Array.from(newText)).forEach(([oi, ni]) => { map[oi] = ni; });
+    return map;
+  }
+
+  // spans: objects carrying named start/end fields, e.g.
+  // remapSpans(old, new, notes, 'cs', 'ce'). Returns new objects; sets
+  // `lostAnchor` where every character the span covered was deleted.
+  function remapSpans(oldText, newText, spans, startKey, endKey) {
+    const oldChars = Array.from(oldText);
+    const newChars = Array.from(newText);
+    const map = buildIndexMap(oldText, newText);
+
+    const toCp = (utf16Index) => Array.from(oldText.slice(0, utf16Index)).length;
+    const fromCp = (cpIndex) => newChars.slice(0, cpIndex).join('').length;
+
+    return spans.map((span) => {
+      const startCp = Math.max(0, Math.min(oldChars.length, toCp(span[startKey])));
+      const endCp = Math.max(startCp, Math.min(oldChars.length, toCp(span[endKey])));
+
+      // Start anchors forward: the first surviving character at or after it.
+      let newStart = null;
+      for (let i = startCp; i < oldChars.length && newStart === null; i++) {
+        if (map[i] !== null) newStart = map[i];
+      }
+
+      // End anchors backward: just past the last surviving character inside
+      // the span, so inserted text beyond it is not absorbed.
+      let newEnd = null;
+      for (let i = endCp - 1; i >= startCp && newEnd === null; i--) {
+        if (map[i] !== null) newEnd = map[i] + 1;
+      }
+
+      const lost = newEnd === null;
+      if (newStart === null) newStart = lost ? newChars.length : newEnd;
+      if (lost) newEnd = newStart;
+
+      return {
+        ...span,
+        [startKey]: fromCp(Math.min(newStart, newEnd)),
+        [endKey]: fromCp(Math.max(newStart, newEnd)),
+        lostAnchor: lost && endCp > startCp,
+      };
+    });
+  }
+
   return {
     MAJOR, SHARP_NAMES, FLAT_NAMES, REFERENCE_OCTAVE_MIDI, DURATIONS,
+    buildIndexMap, remapSpans,
     parseKeyMark, formatKeyMark,
     midiToHz, hzToMidi, midiToName,
     tonicMidi, noteToMidi, midiToNote,

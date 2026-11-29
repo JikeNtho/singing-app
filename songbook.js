@@ -11,8 +11,11 @@
   const backBtn = document.getElementById('sb-back');
   const deleteBtn = document.getElementById('sb-delete');
   const demoBtn = document.getElementById('sb-add-demo');
+  const newSongBtn = document.getElementById('sb-new-song');
 
   let currentSong = null;
+  let editMode = false;
+  let saveTimer = null;
 
   function showView(which) {
     listView.hidden = which !== 'list';
@@ -101,16 +104,53 @@
 
   // --- one song ------------------------------------------------------------
 
+  // No Save button: changes persist on their own, debounced, with a flush
+  // on hide because iOS kills backgrounded tabs without warning.
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+  }
+
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    if (!currentSong) return;
+    try {
+      await SongDB.putSong(currentSong);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  window.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveNow();
+  });
+  window.addEventListener('pagehide', saveNow);
+
   function renderCurrent() {
-    ScoreView.render(currentSong, scoreEl, async (semis) => {
-      currentSong.transposeSemis = semis;
+    ScoreEdit.attach(currentSong, () => {
       renderCurrent();
-      try {
-        await SongDB.putSong(currentSong);
-      } catch (err) {
-        console.error(err);
-      }
+      scheduleSave();
     });
+
+    ScoreView.render(currentSong, scoreEl, {
+      editMode,
+      onTranspose: (semis) => {
+        currentSong.transposeSemis = semis;
+        renderCurrent();
+        scheduleSave();
+      },
+      onEditNote: (line, index) => ScoreEdit.openNoteSheet(line, index),
+      onEditLyrics: (line) => ScoreEdit.editLyrics(line, renderCurrent),
+      onShiftAll: (line, delta) => {
+        ScoreEdit.shiftFollowing(line, 0, delta);
+        renderCurrent();
+        scheduleSave();
+      },
+      onAddLine: () => ScoreEdit.addLine(renderCurrent),
+    });
+
+    editToggle.textContent = editMode ? I18N.t('sbDoneEditing') : I18N.t('sbEdit');
+    editToggle.classList.toggle('active', editMode);
   }
 
   async function openSong(id) {
@@ -125,13 +165,42 @@
     renderCurrent();
   }
 
-  backBtn.addEventListener('click', renderList);
+  const editToggle = document.getElementById('sb-edit-toggle');
+  editToggle.addEventListener('click', () => {
+    editMode = !editMode;
+    ScoreEdit.closeSheet();
+    renderCurrent();
+  });
+
+  backBtn.addEventListener('click', () => {
+    ScoreEdit.closeSheet();
+    saveNow();
+    editMode = false;
+    renderList();
+  });
 
   deleteBtn.addEventListener('click', async () => {
     if (!currentSong) return;
     if (!window.confirm(I18N.t('sbDeleteConfirm'))) return;
     await SongDB.deleteSong(currentSong.id);
     renderList();
+  });
+
+  newSongBtn.addEventListener('click', async () => {
+    const title = window.prompt(I18N.t('sbNewTitlePrompt'), '');
+    if (!title) return;
+    const artist = window.prompt(I18N.t('sbNewArtistPrompt'), '') || '';
+    const keyRaw = window.prompt(I18N.t('sbNewKeyPrompt'), '1=C') || '1=C';
+    const key = Jianpu.parseKeyMark(keyRaw);
+    if (!key) {
+      window.alert(I18N.t('sbBadKey'));
+      return;
+    }
+    const song = await SongDB.putSong(SongDB.newSong({
+      title, artist, keyWritten: key, tempo: 72, source: { type: 'manual' },
+    }));
+    editMode = true;
+    await openSong(song.id);
   });
 
   demoBtn.addEventListener('click', async () => {

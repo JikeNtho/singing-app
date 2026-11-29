@@ -9,12 +9,14 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29d';
+  const BUILD = 'score-view 2026-11-29e';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
   let activeSong = null;
   let playTimers = [];
+  let editMode = false;
+  let hooks = {};
 
   // --- audio ---------------------------------------------------------------
 
@@ -180,7 +182,10 @@ const ScoreView = (() => {
         col.title = label;
         col.setAttribute('aria-label', label);
       }
-      col.addEventListener('click', () => playNote(song, note));
+      col.addEventListener('click', () => {
+        if (editMode && hooks.onEditNote) hooks.onEditNote(line, index);
+        else playNote(song, note);
+      });
       strip.appendChild(col);
     });
 
@@ -193,6 +198,33 @@ const ScoreView = (() => {
     playBtn.addEventListener('click', () => playLine(song, line, lineEl));
 
     lineEl.append(strip, playBtn);
+
+    if (editMode) {
+      const tools = document.createElement('div');
+      tools.className = 'se-line-tools';
+
+      const lyricsBtn = document.createElement('button');
+      lyricsBtn.type = 'button';
+      lyricsBtn.textContent = I18N.t('seEditLyrics');
+      lyricsBtn.addEventListener('click', () => hooks.onEditLyrics && hooks.onEditLyrics(line));
+
+      // The dominant OCR error is an off-by-one that runs to the end of the
+      // line, so this one-tap fix sits in the line header, not buried in a
+      // per-note sheet.
+      const left = document.createElement('button');
+      left.type = 'button';
+      left.textContent = '◀ ' + I18N.t('seShiftAll');
+      left.addEventListener('click', () => hooks.onShiftAll && hooks.onShiftAll(line, -1));
+
+      const right = document.createElement('button');
+      right.type = 'button';
+      right.textContent = I18N.t('seShiftAll') + ' ▶';
+      right.addEventListener('click', () => hooks.onShiftAll && hooks.onShiftAll(line, 1));
+
+      tools.append(lyricsBtn, left, right);
+      lineEl.appendChild(tools);
+    }
+
     return lineEl;
   }
 
@@ -268,19 +300,31 @@ const ScoreView = (() => {
 
   // Renders `song` into `container`. `onChange(newTransposeSemis)` is called
   // when the user transposes, so the caller can persist and re-render.
-  function render(song, container, onChange) {
+  function render(song, container, options) {
+    const opts = options || {};
     stopPlayback();
     activeSong = song;
+    editMode = Boolean(opts.editMode);
+    hooks = opts;
     container.textContent = '';
 
     const profile = Profiles.getActive();
-    renderHeader(song, profile, container, onChange);
+    renderHeader(song, profile, container, opts.onTranspose || (() => {}));
     renderLegend(container);
 
     const body = document.createElement('div');
     body.className = 'sv-body';
     (song.lines || []).forEach((line) => body.appendChild(renderLine(song, line, profile)));
     container.appendChild(body);
+
+    if (editMode && hooks.onAddLine) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'se-add-line';
+      add.textContent = '＋ ' + I18N.t('seAddLine');
+      add.addEventListener('click', () => hooks.onAddLine());
+      container.appendChild(add);
+    }
 
     if (!(song.lines || []).length) {
       const empty = document.createElement('p');
