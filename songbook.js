@@ -208,6 +208,112 @@
     openSong(song.id);
   });
 
+  // --- scanning a 简谱 ------------------------------------------------------
+
+  const scanBtn = document.getElementById('sb-scan');
+  const scanInput = document.getElementById('sb-scan-input');
+  const scanStatus = document.getElementById('sb-scan-status');
+  const keyBox = document.getElementById('sb-key-box');
+  const keyInput = document.getElementById('sb-key-input');
+  const keySave = document.getElementById('sb-key-save');
+  const keyClear = document.getElementById('sb-key-clear');
+  const keyStatus = document.getElementById('sb-key-status');
+
+  function renderKeyStatus() {
+    keyStatus.textContent = ScoreOCR.hasKey() ? I18N.t('sbApiKeySet') : I18N.t('sbApiKeyMissing');
+  }
+
+  keySave.addEventListener('click', () => {
+    const value = keyInput.value.trim();
+    if (!value) return;
+    ScoreOCR.setKey(value);
+    keyInput.value = '';
+    renderKeyStatus();
+  });
+
+  keyClear.addEventListener('click', () => {
+    ScoreOCR.clearKey();
+    renderKeyStatus();
+  });
+
+  function setScanStatus(text) {
+    scanStatus.hidden = !text;
+    scanStatus.textContent = text || '';
+  }
+
+  scanBtn.addEventListener('click', () => {
+    if (!ScoreOCR.hasKey()) {
+      keyBox.open = true;
+      setScanStatus(I18N.t('sbApiKeyMissing'));
+      return;
+    }
+    scanInput.value = '';
+    scanInput.click();
+  });
+
+  scanInput.addEventListener('change', async () => {
+    const file = scanInput.files && scanInput.files[0];
+    if (!file) return;
+
+    const stages = {
+      preparing: 'sbScanPreparing',
+      loading: 'sbScanLoading',
+      reading: 'sbScanReading',
+    };
+
+    scanBtn.disabled = true;
+    try {
+      const { data, image } = await ScoreOCR.scanImage(file, {
+        onProgress: (stage) => setScanStatus(I18N.t(stages[stage] || 'sbScanReading')),
+      });
+
+      if (image.wasSmall) setScanStatus(I18N.t('sbScanSmallImage'));
+
+      const title = window.prompt(I18N.t('sbNewTitlePrompt'), '') || I18N.t('sbUntitled');
+      const artist = window.prompt(I18N.t('sbNewArtistPrompt'), '') || '';
+      const song = ScoreOCR.toSong(data, { title, artist });
+      const saved = await SongDB.putSong(song);
+      try {
+        await SongDB.putImage({
+          songId: saved.id, pageIndex: 0, blob: file,
+          width: image.width, height: image.height, mime: file.type,
+        });
+      } catch (err) {
+        console.error('could not keep the score photo', err);
+      }
+
+      setScanStatus('');
+      // Straight into edit mode: the transcription is a draft to check,
+      // not a finished score.
+      editMode = true;
+      await openSong(saved.id);
+      showReviewSummary(saved);
+    } catch (err) {
+      console.error(err);
+      // HTTP-status cases first (bad key, rate limit, workspace, image),
+      // then the ones this module raises itself.
+      const key = ScoreOCR.describeError(err) || {
+        'no-api-key': 'sbApiKeyMissing',
+        'image-decode-failed': 'ocrErrImage',
+        refused: 'ocrErrRefused',
+        'no-output': 'ocrErrNoOutput',
+      }[err.message];
+      setScanStatus(I18N.t(key || 'ocrErrGeneric') + (key ? '' : ` (${err.message})`));
+    } finally {
+      scanBtn.disabled = false;
+    }
+  });
+
+  // What the model saw but could not encode, and how much needs checking.
+  function showReviewSummary(song) {
+    const needing = (song.lines || []).filter((l) => l.needsReview).length;
+    const pageNotes = song.source && song.source.pageNotes;
+    const parts = [];
+    if (needing) parts.push(`${needing} ${I18N.t('sbLinesNeedReview')}`);
+    if (pageNotes) parts.push(`${I18N.t('sbScannerNotes')} ${pageNotes}`);
+    if (parts.length) window.alert(parts.join('\n\n'));
+  }
+
   // --- audio diagnostic ----------------------------------------------------
 
   const audioTestBtn = document.getElementById('sb-audio-test');
@@ -238,6 +344,7 @@ UNHANDLED: ${reason}`.trim();
   });
 
   renderList();
+  renderKeyStatus();
 
   window.SongbookTab = { stop };
 })();

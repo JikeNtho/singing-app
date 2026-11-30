@@ -739,3 +739,8 @@ textarea {
   padding: 0.2rem 0.7rem;
   font-size: 0.8rem;
 }
+
+#sb-key-box input[type="password"] { width: 100%; }
+#sb-key-box button { margin-right: 0.4rem; }
+#sb-scan { background: #1e3a2a; }
+#sb-scan-status { margin-top: 0.5rem; }
