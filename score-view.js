@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29g';
+  const BUILD = 'score-view 2026-11-29h';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -339,6 +339,13 @@ const ScoreView = (() => {
     };
 
     if (noteless) add(`${noteless} ${I18N.t('svLinesWithoutNotes')}`, 'error');
+    if (source.notation && source.notation !== 'jianpu') {
+      add(`${I18N.t('svNotationLabel')} ${I18N.t('svNotation_' + source.notation)}`);
+    }
+    if (source.pages > 1) {
+      add(`${source.pages} ${I18N.t('svPagesMerged')}`
+        + (source.reorderedByPageNumber ? ` · ${I18N.t('svPagesReordered')}` : ''));
+    }
     add(source.pageNotes ? `${I18N.t('sbScannerNotes')} ${source.pageNotes}` : '');
     lineNotes.forEach((n) => add(n));
     add(`${I18N.t('svOverallConfidence')} ${source.overallConfidence || '?'}`);

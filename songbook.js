@@ -252,7 +252,10 @@
   });
 
   scanInput.addEventListener('change', async () => {
-    const files = [...(scanInput.files || [])];
+    // Sort by filename so pages go in the order they were photographed;
+    // the picker itself gives no useful order.
+    const files = [...(scanInput.files || [])]
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!files.length) return;
 
     const stages = { preparing: 'sbScanPreparing', loading: 'sbScanLoading', reading: 'sbScanReading' };

@@ -240,5 +240,67 @@ console.log('empty transcription');
   check('raw response retained for inspection', Boolean(song.source.raw), true);
 }
 
+
+// --- staff notation (五线谱) converted to degrees ------------------------
+console.log('staff notation');
+{
+  // What the model should now return for a page of staff notation in G major
+  // (one sharp): degrees against 1=G, with an F natural spelled as b7.
+  const data = {
+    notation: 'staff', page_number: 1,
+    key_marking: '1=G', key_degree: 1, key_letter: 'G', key_accidental: '',
+    time_signature: '4/4', tempo_bpm: 0, page_notes: 'chord symbols present',
+    overall_confidence: 'medium',
+    systems: [{
+      lyrics: '天地也',
+      alignment_confidence: 'medium',
+      notes_to_reviewer: 'assumed 1=G from the one-sharp key signature',
+      events: [
+        ev({ degree: 1, lyric_index: 0 }),            // G
+        ev({ degree: 2, lyric_index: 1 }),            // A
+        ev({ degree: 7, accidental: 'b', lyric_index: 2, beats: 2, bar_after: '|' }), // F natural
+      ],
+    }],
+  };
+  const song = OCR.toSong(data, { title: '天真有邪' });
+  const line = song.lines[0];
+  const pitch = (n) => Jianpu.midiToName(Jianpu.noteToMidi(n, song.keyWritten, 0, 0));
+
+  check('key signature became 1=G', Jianpu.formatKeyMark(song.keyWritten), '1=G');
+  check('degree 1 in G is G4', pitch(line.notes[0]), 'G4');
+  check('degree 2 in G is A4', pitch(line.notes[1]), 'A4');
+  check('b7 in G is F natural', pitch(line.notes[2]), 'F5');
+  check('notation recorded', data.notation, 'staff');
+  check('assumed key noted for the reviewer',
+    line.reviewNote.includes('1=G'), true);
+  check('notes were produced, not skipped', line.notes.length, 3);
+}
+
+// --- pages arriving out of order ----------------------------------------
+console.log('page ordering');
+{
+  const pg = (n, lyrics) => ({
+    data: {
+      notation: 'staff', page_number: n,
+      key_marking: '1=G', key_degree: 1, key_letter: 'G', key_accidental: '',
+      time_signature: '4/4', tempo_bpm: 0, page_notes: '', overall_confidence: 'high',
+      systems: [{ lyrics, alignment_confidence: 'high', notes_to_reviewer: '',
+        events: [ev({ degree: 1, lyric_index: 0, beats: 4, bar_after: '|' })] }],
+    },
+  });
+
+  // Delivered 3, 1, 2 - the order the file picker actually gave.
+  const merged = OCR.mergePages([pg(3, '第三页'), pg(1, '第一页'), pg(2, '第二页')], {});
+  check('pages sorted by printed page number',
+    merged.lines.map((l) => l.text), ['第一页', '第二页', '第三页']);
+  check('reordering recorded', merged.source.reorderedByPageNumber, true);
+
+  // With no page numbers, the given order is kept rather than guessed at.
+  const unnumbered = OCR.mergePages([pg(0, 'A'), pg(0, 'B')], {});
+  check('unnumbered pages keep their order',
+    unnumbered.lines.map((l) => l.text), ['A', 'B']);
+  check('no false claim of reordering', unnumbered.source.reorderedByPageNumber, false);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

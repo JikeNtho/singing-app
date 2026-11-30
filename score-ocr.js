@@ -108,10 +108,16 @@ const ScoreOCR = (() => {
   const SCORE_SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['key_marking', 'key_degree', 'key_letter', 'key_accidental',
-      'time_signature', 'tempo_bpm', 'systems', 'page_notes', 'overall_confidence'],
+    required: ['notation', 'page_number', 'key_marking', 'key_degree', 'key_letter',
+      'key_accidental', 'time_signature', 'tempo_bpm', 'systems', 'page_notes',
+      'overall_confidence'],
     properties: {
-      key_marking: { type: 'string', description: 'exactly as printed, e.g. "1=bE"; empty if not printed' },
+      notation: { type: 'string', enum: ['jianpu', 'staff', 'mixed', 'unclear'],
+        description: 'jianpu = numbered notation (简谱); staff = Western five-line staff (五线谱)' },
+      page_number: { type: 'integer',
+        description: 'the page number printed on the page, or the first measure number if numbered; 0 if neither is printed' },
+      key_marking: { type: 'string',
+        description: 'for 简谱, exactly as printed, e.g. "1=bE". For staff notation there is usually none printed: give the equivalent derived from the key signature, e.g. one sharp is "1=G". Empty only if you genuinely cannot tell.' },
       key_degree: { type: 'integer', enum: [0, 1, 2, 3, 4, 5, 6, 7], description: 'the number left of "="; 0 if not printed' },
       key_letter: { type: 'string', enum: ['C', 'D', 'E', 'F', 'G', 'A', 'B', ''] },
       key_accidental: { type: 'string', enum: ['b', '#', ''] },
@@ -125,6 +131,35 @@ const ScoreOCR = (() => {
   };
 
   const SYSTEM_PROMPT = `You transcribe Chinese 简谱 (jianpu / numbered musical notation) from photographs of printed or handwritten sheet music into structured data. You are the first step of a two-step process: a human singer reviews and corrects your output afterwards. Accuracy and honest uncertainty matter far more than completeness. A note you mark "low" confidence is useful. A note you invented is harmful.
+
+This app stores music as 简谱 scale degrees. Scores come in two forms and you
+must handle both. State which one this page is in "notation".
+
+IF THE PAGE IS WESTERN STAFF NOTATION (五线谱):
+
+Transcribe it anyway. Converting staff pitches to scale degrees against a known
+key signature is arithmetic, not interpretation, and it is exactly what is
+wanted here - do NOT return an empty events list because the page is not 简谱.
+
+- Read the key signature and give the equivalent 简谱 marking in "key_marking":
+  no sharps or flats = 1=C, one sharp = 1=G, two sharps = 1=D, three sharps = 1=A,
+  four sharps = 1=E, one flat = 1=F, two flats = 1=bB, three flats = 1=bE,
+  four flats = 1=bA. Use the major reading even if the piece sounds minor.
+- For each note, the degree is its position in that major scale: with 1=G,
+  G is 1, A is 2, B is 3, C is 4, D is 5, E is 6, F# is 7.
+- "octave": 0 for the octave starting at the tonic at or above middle C; +1 for
+  the octave above it, -1 for the one below.
+- An accidental printed in the bar that is NOT in the key signature goes in
+  "accidental" for that note. On a staff an accidental carries to the end of the
+  bar, so apply it to every later note on that line in the same bar - but in
+  简谱 each note carries its own, so set "accidental" on each of them.
+  A natural sign cancelling a key-signature sharp or flat is an accidental too:
+  with 1=G, an F natural is degree 7 with accidental "b".
+- "beats": a quarter note is 1 beat in 4/4, a half note 2, a dotted half 3, a
+  whole note 4, an eighth 0.5, a sixteenth 0.25. Rests are degree 0.
+- Say in "notes_to_reviewer" which key you assumed, so it can be checked.
+
+IF THE PAGE IS 简谱, follow the conventions below.
 
 简谱 conventions you must follow:
 
@@ -324,7 +359,17 @@ When unsure:
   // Several pages become one song. Each page is its own request: a failure
   // retries one page instead of the whole score, progress is visible per
   // page, and each page gets the full pixel budget.
-  function mergePages(results, { title, artist }) {
+  function mergePages(inputResults, { title, artist }) {
+    // Put the pages in musical order before merging. The file picker returns
+    // whatever order the OS gives, which on the first real three-page score
+    // put measures 61-70 first - so the carry-forward context was wrong and
+    // the model said so. If every page reported a printed page number, trust
+    // that; otherwise keep the order given.
+    const numbered = inputResults.every((r) => r.data && r.data.page_number > 0);
+    const results = numbered
+      ? [...inputResults].sort((a, b) => a.data.page_number - b.data.page_number)
+      : inputResults;
+
     const first = results[0];
     const song = toSong(first.data, { title, artist });
 
@@ -346,6 +391,8 @@ When unsure:
 
     song.source.pages = results.length;
     song.source.raw = results.map((r) => r.data);
+    song.source.reorderedByPageNumber = numbered;
+    song.source.notation = first.data.notation || 'unclear';
     return validate(song);
   }
 
