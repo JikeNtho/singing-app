@@ -744,3 +744,28 @@ textarea {
 #sb-key-box button { margin-right: 0.4rem; }
 #sb-scan { background: #1e3a2a; }
 #sb-scan-status { margin-top: 0.5rem; }
+
+.sv-scan-report {
+  margin: 0.8rem 0;
+  padding: 0.6rem 0.8rem;
+  background: #1a1a1a;
+  border: 1px solid #444;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.sv-scan-report summary { cursor: pointer; color: #ccc; }
+.sv-scan-report p { margin: 0.4rem 0; }
+.sv-raw { margin-top: 0.5rem; }
+.sv-raw summary { color: #888; font-size: 0.8rem; }
+.sv-raw .audio-report { max-height: 40vh; overflow: auto; }
+
+.sv-col-noteless { opacity: 0.85; }
+.sv-col-noteless .sv-note { color: #666; }
+
+.sv-line-flag {
+  width: 100%;
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  color: #f87171;
+}

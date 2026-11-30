@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29e';
+  const BUILD = 'score-view 2026-11-29g';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -139,6 +139,33 @@ const ScoreView = (() => {
 
     const strip = document.createElement('div');
     strip.className = 'sv-strip';
+
+    // A line with lyrics but no notes must still show its words. Building
+    // the row purely from notes means a failed transcription renders as a
+    // blank strip, which hides the evidence needed to tell what went wrong.
+    if (!(line.notes || []).length) {
+      Array.from(line.text || '').forEach((ch) => {
+        const col = document.createElement('div');
+        col.className = 'sv-col sv-col-noteless';
+        const noteCell = document.createElement('span');
+        noteCell.className = 'sv-note';
+        noteCell.textContent = '·';
+        const letterCell = document.createElement('span');
+        letterCell.className = 'sv-letter';
+        const lyricCell = document.createElement('span');
+        lyricCell.className = 'sv-lyric zone-unknown';
+        lyricCell.textContent = ch;
+        col.append(noteCell, letterCell, lyricCell);
+        strip.appendChild(col);
+      });
+
+      const flag = document.createElement('div');
+      flag.className = 'sv-line-flag';
+      flag.textContent = (line.text || '').length
+        ? I18N.t('svNoNotesOnLine')
+        : I18N.t('svEmptyLine');
+      lineEl.appendChild(flag);
+    }
 
     (line.notes || []).forEach((note, index) => {
       const col = document.createElement('button');
@@ -282,6 +309,55 @@ const ScoreView = (() => {
     container.appendChild(header);
   }
 
+  // What the scanner said about this page, kept on screen rather than shown
+  // once in a dialog - it is the only record of what it could not encode.
+  function renderScanReport(song, container) {
+    const source = song.source || {};
+    if (source.type !== 'ocr') return;
+
+    const lineNotes = (song.lines || [])
+      .map((l, i) => (l.reviewNote ? `${I18N.t('svLine')} ${i + 1}: ${l.reviewNote}` : ''))
+      .filter(Boolean);
+    const needing = (song.lines || []).filter((l) => l.needsReview).length;
+    const noteless = (song.lines || []).filter((l) => !(l.notes || []).length).length;
+
+    const box = document.createElement('details');
+    box.className = 'sv-scan-report';
+    if (noteless) box.open = true;
+
+    const summary = document.createElement('summary');
+    summary.textContent = `${I18N.t('svScanReport')}`
+      + (needing ? ` · ${needing} ${I18N.t('sbLinesNeedReview')}` : '');
+    box.appendChild(summary);
+
+    const add = (text, cls) => {
+      if (!text) return;
+      const p = document.createElement('p');
+      p.className = cls || 'hint small';
+      p.textContent = text;
+      box.appendChild(p);
+    };
+
+    if (noteless) add(`${noteless} ${I18N.t('svLinesWithoutNotes')}`, 'error');
+    add(source.pageNotes ? `${I18N.t('sbScannerNotes')} ${source.pageNotes}` : '');
+    lineNotes.forEach((n) => add(n));
+    add(`${I18N.t('svOverallConfidence')} ${source.overallConfidence || '?'}`);
+
+    if (source.raw) {
+      const rawBox = document.createElement('details');
+      rawBox.className = 'sv-raw';
+      const rawSummary = document.createElement('summary');
+      rawSummary.textContent = I18N.t('svRawResponse');
+      const pre = document.createElement('pre');
+      pre.className = 'audio-report';
+      pre.textContent = JSON.stringify(source.raw, null, 1);
+      rawBox.append(rawSummary, pre);
+      box.appendChild(rawBox);
+    }
+
+    container.appendChild(box);
+  }
+
   function renderLegend(container) {
     const legend = document.createElement('div');
     legend.className = 'sv-legend';
@@ -310,6 +386,7 @@ const ScoreView = (() => {
 
     const profile = Profiles.getActive();
     renderHeader(song, profile, container, opts.onTranspose || (() => {}));
+    renderScanReport(song, container);
     renderLegend(container);
 
     const body = document.createElement('div');

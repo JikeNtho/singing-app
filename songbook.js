@@ -252,46 +252,57 @@
   });
 
   scanInput.addEventListener('change', async () => {
-    const file = scanInput.files && scanInput.files[0];
-    if (!file) return;
+    const files = [...(scanInput.files || [])];
+    if (!files.length) return;
 
-    const stages = {
-      preparing: 'sbScanPreparing',
-      loading: 'sbScanLoading',
-      reading: 'sbScanReading',
-    };
-
+    const stages = { preparing: 'sbScanPreparing', loading: 'sbScanLoading', reading: 'sbScanReading' };
     scanBtn.disabled = true;
+
     try {
-      const { data, image } = await ScoreOCR.scanImage(file, {
-        onProgress: (stage) => setScanStatus(I18N.t(stages[stage] || 'sbScanReading')),
-      });
-
-      if (image.wasSmall) setScanStatus(I18N.t('sbScanSmallImage'));
-
       const title = window.prompt(I18N.t('sbNewTitlePrompt'), '') || I18N.t('sbUntitled');
       const artist = window.prompt(I18N.t('sbNewArtistPrompt'), '') || '';
-      const song = ScoreOCR.toSong(data, { title, artist });
-      const saved = await SongDB.putSong(song);
-      try {
-        await SongDB.putImage({
-          songId: saved.id, pageIndex: 0, blob: file,
-          width: image.width, height: image.height, mime: file.type,
+
+      // One request per page: a failure costs one page rather than the whole
+      // score, and each page gets the model's full attention and pixel budget.
+      const results = [];
+      let carryForward = '';
+      let sawSmallImage = false;
+
+      for (let i = 0; i < files.length; i++) {
+        const pageLabel = files.length > 1
+          ? ` (${I18N.t('sbScanPage')} ${i + 1}/${files.length})`
+          : '';
+        const result = await ScoreOCR.scanImage(files[i], {
+          carryForward,
+          onProgress: (stage) => setScanStatus(I18N.t(stages[stage] || 'sbScanReading') + pageLabel),
         });
-      } catch (err) {
-        console.error('could not keep the score photo', err);
+        if (result.image.wasSmall) sawSmallImage = true;
+        results.push(result);
+        carryForward = ScoreOCR.carryForwardFor(result.data, i + 2);
       }
 
-      setScanStatus('');
-      // Straight into edit mode: the transcription is a draft to check,
-      // not a finished score.
+      const song = ScoreOCR.mergePages(results, { title, artist });
+      const saved = await SongDB.putSong(song);
+
+      for (let i = 0; i < files.length; i++) {
+        try {
+          await SongDB.putImage({
+            songId: saved.id, pageIndex: i, blob: files[i],
+            width: results[i].image.width, height: results[i].image.height,
+            mime: files[i].type,
+          });
+        } catch (err) {
+          console.error('could not keep the score photo', err);
+        }
+      }
+
+      setScanStatus(sawSmallImage ? I18N.t('sbScanSmallImage') : '');
+      // Straight into edit mode: a transcription is a draft to check, not a
+      // finished score.
       editMode = true;
       await openSong(saved.id);
-      showReviewSummary(saved);
     } catch (err) {
       console.error(err);
-      // HTTP-status cases first (bad key, rate limit, workspace, image),
-      // then the ones this module raises itself.
       const key = ScoreOCR.describeError(err) || {
         'no-api-key': 'sbApiKeyMissing',
         'image-decode-failed': 'ocrErrImage',
@@ -303,16 +314,6 @@
       scanBtn.disabled = false;
     }
   });
-
-  // What the model saw but could not encode, and how much needs checking.
-  function showReviewSummary(song) {
-    const needing = (song.lines || []).filter((l) => l.needsReview).length;
-    const pageNotes = song.source && song.source.pageNotes;
-    const parts = [];
-    if (needing) parts.push(`${needing} ${I18N.t('sbLinesNeedReview')}`);
-    if (pageNotes) parts.push(`${I18N.t('sbScannerNotes')} ${pageNotes}`);
-    if (parts.length) window.alert(parts.join('\n\n'));
-  }
 
   // --- audio diagnostic ----------------------------------------------------
 

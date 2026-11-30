@@ -158,5 +158,87 @@ console.log('error messages');
   check('unknown passes through', OCR.describeError(new Error('weird')), null);
 }
 
+
+// --- several pages become one song --------------------------------------
+console.log('multi-page');
+{
+  const page = (lyrics, keyMark, degrees) => ({
+    key_marking: keyMark,
+    key_degree: keyMark ? 1 : 0,
+    key_letter: keyMark ? keyMark.replace(/^1=[b#]?/, '') : '',
+    key_accidental: keyMark && /1=b/.test(keyMark) ? 'b' : '',
+    time_signature: '4/4',
+    tempo_bpm: keyMark ? 88 : 0,
+    page_notes: '',
+    overall_confidence: 'high',
+    systems: [{
+      lyrics,
+      alignment_confidence: 'high',
+      notes_to_reviewer: '',
+      events: degrees.map((d, i) => ev({
+        degree: d,
+        lyric_index: i,
+        beats: i === degrees.length - 1 ? 4 - (degrees.length - 1) : 1,
+        bar_after: i === degrees.length - 1 ? '|' : '',
+      })),
+    }],
+  });
+
+  const merged = OCR.mergePages([
+    { data: page('一二三', '1=bE', [1, 2, 3]) },
+    { data: page('四五六', '', [4, 5, 6]) },
+    { data: page('七八九', '', [7, 1, 2]) },
+  ], { title: '三页歌', artist: '某人' });
+
+  check('all pages merged into one song', merged.lines.length, 3);
+  check('line ids stay unique', new Set(merged.lines.map((l) => l.id)).size, 3);
+  check('key comes from page 1', merged.keyWritten.tonicPc, 3);
+  check('tempo comes from page 1', merged.tempo, 88);
+  check('page count recorded', merged.source.pages, 3);
+  check('raw kept per page', Array.isArray(merged.source.raw) && merged.source.raw.length, 3);
+  check('page 3 lyrics present', merged.lines[2].text, '七八九');
+
+  const noKeyFirst = OCR.mergePages([
+    { data: page('一二三', '', [1, 2, 3]) },
+    { data: page('四五六', '1=G', [4, 5, 6]) },
+  ], {});
+  check('later key adopted when page 1 had none',
+    Jianpu.formatKeyMark(noKeyFirst.keyWritten), '1=G');
+}
+
+// --- carry-forward text -------------------------------------------------
+console.log('carry-forward');
+{
+  const text = OCR.carryForwardFor({
+    key_marking: '1=bE', time_signature: '4/4', tempo_bpm: 72,
+    systems: [{ lyrics: '最后一行' }],
+  }, 2);
+  check('mentions the key', text.includes('1=bE'), true);
+  check('mentions the last line', text.includes('最后一行'), true);
+  check('names the page number', text.includes('page 2'), true);
+  check('empty when there is nothing to carry', OCR.carryForwardFor({ systems: [] }, 2), '');
+}
+
+// --- a page the model could not read ------------------------------------
+console.log('empty transcription');
+{
+  const song = OCR.toSong({
+    key_marking: '', key_degree: 0, key_letter: '', key_accidental: '',
+    time_signature: '', tempo_bpm: 0,
+    page_notes: 'the photo is too blurred to read',
+    overall_confidence: 'low',
+    systems: [
+      { lyrics: '我已經', alignment_confidence: 'low', notes_to_reviewer: 'could not read the numbers', events: [] },
+      { lyrics: '', alignment_confidence: 'low', notes_to_reviewer: '', events: [] },
+    ],
+  }, {});
+  check('lyrics survive even with no notes', song.lines[0].text, '我已經');
+  check('no notes extracted', song.lines[0].notes.length, 0);
+  check('page note kept', song.source.pageNotes.includes('blurred'), true);
+  check('per-line note kept', song.lines[0].reviewNote, 'could not read the numbers');
+  check('flagged for review', song.lines[0].needsReview, true);
+  check('raw response retained for inspection', Boolean(song.source.raw), true);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

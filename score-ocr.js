@@ -269,6 +269,10 @@ When unsure:
         extractedAt: new Date().toISOString(),
         pageNotes: data.page_notes || '',
         overallConfidence: data.overall_confidence || 'medium',
+        pages: 1,
+        // Kept so a questionable transcription can be inspected, and so
+        // "restore what the scanner said" stays possible after editing.
+        raw: data,
       },
     });
 
@@ -317,8 +321,51 @@ When unsure:
     return song;
   }
 
+  // Several pages become one song. Each page is its own request: a failure
+  // retries one page instead of the whole score, progress is visible per
+  // page, and each page gets the full pixel budget.
+  function mergePages(results, { title, artist }) {
+    const first = results[0];
+    const song = toSong(first.data, { title, artist });
+
+    results.slice(1).forEach((result, index) => {
+      const next = toSong(result.data, {});
+      next.lines.forEach((line, i) => {
+        song.lines.push({ ...line, id: `ln-p${index + 1}-${i}-${SongDB.generateId()}` });
+      });
+      // A later page's key marking only counts if the first page had none.
+      if (!first.data.key_marking && result.data.key_marking && next.keyWritten) {
+        song.keyWritten = next.keyWritten;
+      }
+      if (!song.tempo && next.tempo) song.tempo = next.tempo;
+      if (result.data.page_notes) {
+        song.source.pageNotes = [song.source.pageNotes, `p${index + 2}: ${result.data.page_notes}`]
+          .filter(Boolean).join(' | ');
+      }
+    });
+
+    song.source.pages = results.length;
+    song.source.raw = results.map((r) => r.data);
+    return validate(song);
+  }
+
+  // Passed to the next page so a score split across pages keeps its key.
+  function carryForwardFor(data, pageNumber) {
+    const bits = [];
+    if (data.key_marking) bits.push(`key marking: ${data.key_marking}`);
+    if (data.time_signature) bits.push(`time signature: ${data.time_signature}`);
+    if (data.tempo_bpm) bits.push(`tempo: ${data.tempo_bpm}`);
+    const systems = data.systems || [];
+    const last = systems[systems.length - 1];
+    if (last && last.lyrics) bits.push(`last lyric line transcribed: "${last.lyrics}"`);
+    if (!bits.length) return '';
+    return 'Context from the previous page (do not re-transcribe it):\n'
+      + bits.join('\n') + '\n'
+      + `This is page ${pageNumber}. If it has no key marking of its own, use the one above.`;
+  }
+
   return {
-    getKey, setKey, clearKey, hasKey,
+    getKey, setKey, clearKey, hasKey, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
