@@ -147,6 +147,8 @@
         scheduleSave();
       },
       onAddLine: () => ScoreEdit.addLine(renderCurrent),
+      onSplitLine: (line) => ScoreEdit.splitLine(line, renderCurrent),
+      onProfileChange: renderCurrent,
     });
 
     editToggle.textContent = editMode ? I18N.t('sbDoneEditing') : I18N.t('sbEdit');

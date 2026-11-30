@@ -285,13 +285,64 @@ const ScoreEdit = (() => {
     if (afterwards) afterwards();
   }
 
+  // A staff "system" often carries several sung phrases, which read as one
+  // long run in a lyrics-first view. Splitting is explicit rather than
+  // guessed from punctuation: only the singer knows where a phrase ends.
+  function splitLine(line, afterwards) {
+    closeSheet();
+    const text = line.text || '';
+    if (Array.from(text).length < 2) return;
+
+    const answer = window.prompt(
+      `${I18N.t('seSplitPrompt')}
+${text}`,
+      String(Math.ceil(Array.from(text).length / 2))
+    );
+    if (answer === null) return;
+
+    const atChar = parseInt(answer, 10);
+    const chars = Array.from(text);
+    if (!Number.isFinite(atChar) || atChar < 1 || atChar >= chars.length) return;
+
+    const cut = chars.slice(0, atChar).join('').length; // UTF-16 offset
+    const index = song.lines.indexOf(line);
+
+    const firstHalf = { ...line, text: text.slice(0, cut), notes: [] };
+    const secondHalf = {
+      ...line,
+      id: `ln-${SongDB.generateId()}`,
+      text: text.slice(cut),
+      notes: [],
+    };
+
+    // A note goes with whichever half holds its characters; notes straddling
+    // the cut stay with the first and are flagged for realignment.
+    (line.notes || []).forEach((note) => {
+      if (note.ce <= cut) {
+        firstHalf.notes.push({ ...note });
+      } else if (note.cs >= cut) {
+        secondHalf.notes.push({ ...note, cs: note.cs - cut, ce: note.ce - cut });
+      } else {
+        firstHalf.notes.push({
+          ...note, ce: cut,
+          warn: [...new Set([...(note.warn || []), 'needs-align'])],
+        });
+      }
+    });
+
+    applyEdit(I18N.t('seLineSplit'), () => {
+      song.lines.splice(index, 1, firstHalf, secondHalf);
+    });
+    if (afterwards) afterwards();
+  }
+
   function attach(targetSong, commitCallback) {
     song = targetSong;
     onCommit = commitCallback;
   }
 
   return {
-    attach, openNoteSheet, closeSheet, editLyrics, addLine,
+    attach, openNoteSheet, closeSheet, editLyrics, addLine, splitLine,
     shiftFollowing, shiftNoteChar,
   };
 })();

@@ -508,16 +508,18 @@ textarea {
   margin: 1.6rem 0;
 }
 
+/* Columns wrap like text rather than scrolling sideways. A line of 20
+   characters at a 44px column is 880px, which no phone can show - and
+   horizontal scrolling makes a score you cannot read at a glance. */
 .sv-strip {
   flex: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.15rem;
-  overflow-x: auto;
-  overflow-y: visible;
+  row-gap: 0.5rem;
+  column-gap: 0.1rem;
   padding-bottom: 0.2rem;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  min-width: 0;
 }
 
 /* Each (note, character) pair is one column and one touch target. */
@@ -527,10 +529,10 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 0.25rem;
-  min-width: 44px;
+  min-width: 1.9rem;
   min-height: 44px;
   margin: 0;
-  padding: 0.2rem 0.1rem;
+  padding: 0.2rem 0.05rem;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -544,7 +546,7 @@ textarea {
 .sv-note {
   display: flex;
   justify-content: center;
-  min-width: 1.9rem;
+  min-width: 1.4rem;
   padding: 0.15rem 0.25rem;
   font-size: 1.05rem;
   line-height: 1.1;
@@ -594,7 +596,7 @@ textarea {
   font-size: 1.05rem;
   line-height: 1.3;
   min-height: 1.3em;
-  padding: 0.1rem 0.3rem;
+  padding: 0.1rem 0.15rem;
   border-radius: 4px;
 }
 
@@ -768,4 +770,41 @@ textarea {
   margin-top: 0.2rem;
   font-size: 0.75rem;
   color: #f87171;
+}
+
+/* Hiding instrumental lines, and the per-song controls bar. */
+.sv-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+}
+
+.sv-controls select {
+  min-height: 36px;
+  padding: 0.2rem 0.4rem;
+  font-size: 0.8rem;
+  background: #1e1e1e;
+  color: #eee;
+  border: 1px solid #333;
+  border-radius: 6px;
+  max-width: 11rem;
+}
+
+.sv-controls button {
+  margin: 0;
+  min-height: 36px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  border-color: #555;
+  color: #bbb;
+}
+
+.sv-controls button.active { border-color: #4ade80; color: #4ade80; }
+
+.sv-hidden-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  color: #777;
 }

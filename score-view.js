@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29h';
+  const BUILD = 'score-view 2026-11-29i';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -17,6 +17,20 @@ const ScoreView = (() => {
   let playTimers = [];
   let editMode = false;
   let hooks = {};
+  const HIDE_KEY = 'singingAssistant.hideInstrumental';
+
+  function hideInstrumental() {
+    try { return localStorage.getItem(HIDE_KEY) === '1'; } catch (err) { return false; }
+  }
+  function setHideInstrumental(on) {
+    try { localStorage.setItem(HIDE_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
+  }
+
+  // An intro or interlude has no words to practise, so it is noise in a
+  // lyrics-first view - but it is still real music, so hide rather than drop.
+  function isInstrumental(line) {
+    return !String(line.text || '').trim();
+  }
 
   // --- audio ---------------------------------------------------------------
 
@@ -230,6 +244,11 @@ const ScoreView = (() => {
       const tools = document.createElement('div');
       tools.className = 'se-line-tools';
 
+      const splitBtn = document.createElement('button');
+      splitBtn.type = 'button';
+      splitBtn.textContent = I18N.t('seSplitLine');
+      splitBtn.addEventListener('click', () => hooks.onSplitLine && hooks.onSplitLine(line));
+
       const lyricsBtn = document.createElement('button');
       lyricsBtn.type = 'button';
       lyricsBtn.textContent = I18N.t('seEditLyrics');
@@ -248,7 +267,7 @@ const ScoreView = (() => {
       right.textContent = I18N.t('seShiftAll') + ' ▶';
       right.addEventListener('click', () => hooks.onShiftAll && hooks.onShiftAll(line, 1));
 
-      tools.append(lyricsBtn, left, right);
+      tools.append(lyricsBtn, splitBtn, left, right);
       lineEl.appendChild(tools);
     }
 
@@ -305,7 +324,48 @@ const ScoreView = (() => {
       profileEl.textContent = `${profile.name} · ${profile.primoNote || '?'} / ${profile.secondoNote || '?'}`;
     }
 
-    header.append(titleEl, keyRow, profileEl);
+    const controls = document.createElement('div');
+    controls.className = 'sv-controls';
+
+    // Switching voice profile from the song itself: comparing how a song
+    // sits in two different profiles is the whole point of having several,
+    // and making that a trip to another tab defeats it.
+    const profiles = Profiles.list();
+    if (profiles.length) {
+      const label = document.createElement('span');
+      label.className = 'hint small';
+      label.textContent = I18N.t('svProfileLabel');
+      const select = document.createElement('select');
+      profiles.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        select.appendChild(opt);
+      });
+      select.value = Profiles.getActiveId() || profiles[0].id;
+      select.addEventListener('change', () => {
+        Profiles.setActiveId(select.value);
+        if (hooks.onProfileChange) hooks.onProfileChange();
+      });
+      controls.append(label, select);
+    }
+
+    const instrumentalCount = (song.lines || []).filter(isInstrumental).length;
+    if (instrumentalCount) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      const on = hideInstrumental();
+      toggle.className = on ? 'active' : '';
+      toggle.textContent = (on ? I18N.t('svShowInstrumental') : I18N.t('svHideInstrumental'))
+        + ` (${instrumentalCount})`;
+      toggle.addEventListener('click', () => {
+        setHideInstrumental(!hideInstrumental());
+        if (hooks.onProfileChange) hooks.onProfileChange();
+      });
+      controls.appendChild(toggle);
+    }
+
+    header.append(titleEl, keyRow, profileEl, controls);
     container.appendChild(header);
   }
 
@@ -398,8 +458,20 @@ const ScoreView = (() => {
 
     const body = document.createElement('div');
     body.className = 'sv-body';
-    (song.lines || []).forEach((line) => body.appendChild(renderLine(song, line, profile)));
+    const hiding = hideInstrumental();
+    let hidden = 0;
+    (song.lines || []).forEach((line) => {
+      if (hiding && isInstrumental(line)) { hidden++; return; }
+      body.appendChild(renderLine(song, line, profile));
+    });
     container.appendChild(body);
+
+    if (hidden) {
+      const note = document.createElement('p');
+      note.className = 'sv-hidden-note';
+      note.textContent = `${hidden} ${I18N.t('svInstrumentalHidden')}`;
+      container.appendChild(note);
+    }
 
     if (editMode && hooks.onAddLine) {
       const add = document.createElement('button');
