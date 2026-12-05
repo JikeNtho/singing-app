@@ -55,14 +55,22 @@ place.
 
 ### Copy the two values the app needs
 
-9. Sidebar: **Project Settings** (the gear) → **Data API**. Copy the
-   **Project URL** — it looks like `https://abcdefghijkl.supabase.co`.
-10. Then **Project Settings** → **API Keys**. Copy the key labelled
-    **`anon` / `public`**. It is a long string.
+9. Sidebar: **Project Settings** (the gear) → **API Keys**. Copy the
+   **Project URL** shown there — it looks like
+   `https://abcdefghijkl.supabase.co`. (On some projects the URL is under
+   **Data API** instead, or behind the **Connect** button; it is the same
+   value wherever it appears.)
+10. On that same **API Keys** page, copy the public key. Supabase is
+    part-way through renaming these, so you will see one of:
+    - **Publishable key**, starting `sb_publishable_` — the current name
+    - **`anon` / `public`**, a long string starting `eyJ` — the older name
 
-> **Only that one key.** If you see a key called `service_role`, ignore it.
-> That one bypasses every privacy rule, and it must never go into a web
-> page. The `anon` key is designed to be public and is safe here.
+    Either works. If both are offered, take the publishable one: the
+    `anon` key is being retired during 2027.
+
+> **Only that one key.** A key called **secret** or **service_role**
+> bypasses every privacy rule and must never go into a web page. The
+> publishable / anon key is designed to be public and is safe here.
 
 ---
 
@@ -154,7 +162,8 @@ quotes, and the URL must start with `https://`.
 
 **"That did not work. Please try again."**
 Usually the two values do not belong to the same project, or the SQL in
-Part 1 was not run. Re-check steps 5–6 and 9–10.
+Part 1 was not run, or a **secret** key was pasted instead of the
+publishable one. Re-check steps 5–6 and 9–10.
 
 **Signing in works, but songs do not save.**
 The SQL step did not run. Open Supabase → **Table Editor** and confirm

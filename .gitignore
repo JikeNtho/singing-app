@@ -6,3 +6,4 @@ backend/*.log
 __pycache__/
 *.pyc
 server.log
+upload-these/

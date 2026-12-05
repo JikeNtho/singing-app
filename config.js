@@ -1,14 +1,18 @@
 // Where the app's own login and storage live, when it has them.
 //
-// Fill these in from your Supabase project: Settings -> Data API shows the
-// Project URL, and Settings -> API Keys shows the "anon public" key. See
-// SETUP.md for the five minutes of clicking.
+// Fill these in from your Supabase project, under Settings -> API Keys.
+// See SETUP.md for the five minutes of clicking.
 //
-// The anon key is MEANT to be public -- it identifies the project, not you,
-// and it is safe in a page anyone can view. What protects your data is the
-// row-level security in supabase-setup.sql, which lets each signed-in
-// person read and write only their own rows. Never paste the "service_role"
-// key here: that one bypasses all of it.
+// Either key format works here. Supabase is part-way through renaming
+// them, so a project shows one or both:
+//   sb_publishable_...   the current name ("publishable key")
+//   eyJ...               the older name ("anon public key"), being retired
+//
+// Whichever it is, it is MEANT to be public -- it identifies the project,
+// not you, and is safe in a page anyone can view. What protects the data is
+// the row-level security in supabase-setup.sql, which lets each signed-in
+// person read and write only their own rows. Never paste the "secret" or
+// "service_role" key here: those bypass all of it.
 //
 // Left empty, the app still works -- it just keeps everything in this one
 // browser, with no login and no sync. That is the local-development mode
@@ -16,7 +20,7 @@
 
 const Config = {
   SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_ANON_KEY: '',   // publishable (sb_publishable_...) or anon (eyJ...)
 
   // Pinned on purpose: an unpinned CDN URL can change under the app
   // without warning, and a login that breaks silently is the worst kind.
