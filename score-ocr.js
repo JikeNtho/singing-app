@@ -29,6 +29,13 @@ const ScoreOCR = (() => {
   }
   function hasKey() { return Boolean(getKey()); }
 
+  // Whether scanning is possible at all: either the runtime can ask Claude,
+  // or a key has been saved.
+  async function canScan() {
+    if (typeof Cloud !== 'undefined' && (await Cloud.sample())) return true;
+    return hasKey();
+  }
+
   // --- image preparation ---------------------------------------------------
 
   // Downscale on a canvas before upload. Never upscale: a small photo stays
@@ -209,11 +216,56 @@ stays what the singer sees.`;
     return null;
   }
 
+  // Describes the JSON shape in words, for the runtime path, which has no
+  // schema parameter the way the API does.
+  function shapeDescription() {
+    return `Reply with ONLY one JSON object, no prose around it, of exactly this shape:
+{"notation":"jianpu|staff|mixed|unclear","page_number":<int, 0 if none printed>,
+ "key_marking":"<e.g. 1=bE, or the staff key signature's equivalent>",
+ "key_degree":<1-7, 0 if none>,"key_letter":"C|D|E|F|G|A|B|","key_accidental":"b|#|",
+ "time_signature":"<e.g. 4/4, empty if absent>","tempo_bpm":<int, 0 if none>,
+ "page_notes":"<anything seen but not encodable>","overall_confidence":"high|medium|low",
+ "systems":[{"lyrics":"<characters as printed, no spaces or punctuation>",
+   "lyrics_simplified":"<the same characters in simplified Chinese, SAME LENGTH>",
+   "alignment_confidence":"high|medium|low","notes_to_reviewer":"<what to check, or empty>",
+   "events":[{"degree":<0-7, 0 = rest>,"octave":<-2..2>,"accidental":"#|b|",
+     "beats":<number>,"tie_to_next":<bool>,
+     "lyric_index":<0-based index into this system's lyrics, -1 if none>,
+     "lyric_span":<0-3>,"bar_after":"|,||,|:,:|,|] or empty","confidence":"high|low"}]}]}`;
+  }
+
+  async function scanViaRuntime(file, report, carryForward) {
+    const sample = await Cloud.sample();
+    if (!sample) return null;
+
+    const limits = await sample.limits().catch(() => null);
+    if (!limits || !limits.images) return null;
+
+    report('preparing');
+    const image = await prepareImage(file);
+    const blob = await (await fetch(`data:${image.mediaType};base64,${image.base64}`)).blob();
+
+    report('reading');
+    const prompt = [SYSTEM_PROMPT, carryForward || '', shapeDescription(),
+      'Transcribe this page of sheet music into that JSON.']
+      .filter(Boolean).join('\n\n');
+    const data = await sample.json(prompt, { images: [blob], modelTier: 'complex' });
+    return { data, image };
+  }
+
   async function scanImage(file, { onProgress, carryForward } = {}) {
+    const report = (stage) => { if (onProgress) onProgress(stage); };
+
+    // Published, this runs on the viewer's own Claude - nothing to set up,
+    // which is what makes the page shareable. Locally it falls back to the
+    // user's API key.
+    if (typeof Cloud !== 'undefined') {
+      const viaRuntime = await scanViaRuntime(file, report, carryForward);
+      if (viaRuntime) return viaRuntime;
+    }
+
     const key = getKey();
     if (!key) throw new Error('no-api-key');
-
-    const report = (stage) => { if (onProgress) onProgress(stage); };
 
     report('preparing');
     const image = await prepareImage(file);
@@ -428,7 +480,7 @@ stays what the singer sees.`;
   }
 
   return {
-    getKey, setKey, clearKey, hasKey, mergePages, carryForwardFor,
+    getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };

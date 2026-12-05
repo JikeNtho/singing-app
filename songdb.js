@@ -122,10 +122,28 @@ const SongDB = (() => {
     };
   }
 
+  // When the page runs as a published artifact, songs live in the shared
+  // store under the viewer's own private path, so they follow the person
+  // across devices and stay invisible to everyone else. Locally there is
+  // no such store, and IndexedDB keeps them on this device.
+  async function cloudCollection() {
+    if (typeof Cloud === 'undefined') return null;
+    if (!(await Cloud.online())) return null;
+    const path = await Cloud.songsPath();
+    const database = await Cloud.db();
+    return path && database ? database.collection(path) : null;
+  }
+
   async function putSong(song) {
     const record = { ...song, updatedAt: new Date().toISOString() };
     if (!record.id) record.id = generateId();
     if (!record.schemaVersion) record.schemaVersion = SCHEMA_VERSION;
+
+    const remote = await cloudCollection();
+    if (remote) {
+      await remote.doc(record.id).set({ song: JSON.stringify(record), updatedAt: record.updatedAt });
+      return record;
+    }
     // songs and songIndex are written in ONE transaction so they cannot diverge.
     await tx(['songs', 'songIndex'], 'readwrite', (s) => {
       s.songs.put(record);
@@ -135,16 +153,39 @@ const SongDB = (() => {
   }
 
   async function getSong(id) {
+    const remote = await cloudCollection();
+    if (remote) {
+      const snap = await remote.doc(id).get();
+      const data = snap.exists ? snap.data() : null;
+      if (!data || !data.song) return null;
+      try { return migrateSong(JSON.parse(data.song)); } catch (err) { return null; }
+    }
     const song = await tx('songs', 'readonly', (s) => box(s.songs.get(id)));
     return migrateSong(song || null);
   }
 
   async function listSongs() {
+    const remote = await cloudCollection();
+    if (remote) {
+      const snap = await remote.get();
+      const rows = [];
+      snap.docs.forEach((doc) => {
+        const data = doc.data();
+        if (!data || !data.song) return;
+        try { rows.push(summarize(JSON.parse(data.song))); } catch (err) { /* skip */ }
+      });
+      return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    }
     const all = await tx('songIndex', 'readonly', (s) => box(s.songIndex.getAll()));
     return (all || []).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }
 
   async function deleteSong(id) {
+    const remote = await cloudCollection();
+    if (remote) {
+      await remote.doc(id).delete();
+      return;
+    }
     const imageIds = await tx('images', 'readonly', (s) => box(s.images.index('by_song').getAllKeys(id)));
     await tx(['songs', 'songIndex', 'images'], 'readwrite', (s) => {
       s.songs.delete(id);
@@ -183,10 +224,10 @@ const SongDB = (() => {
   // --- export / import: the only way to move a songbook between devices ---
 
   async function exportAll() {
-    const ids = await tx('songIndex', 'readonly', (s) => box(s.songIndex.getAllKeys()));
+    const summaries = await listSongs();
     const songs = [];
-    for (const id of ids || []) {
-      const song = await getSong(id);
+    for (const row of summaries) {
+      const song = await getSong(row.id);
       if (song) songs.push(song);
     }
     await setMeta('lastExportedAt', new Date().toISOString());
@@ -225,7 +266,7 @@ const SongDB = (() => {
   }
 
   return {
-    open, newSong, putSong, getSong, listSongs, deleteSong,
+    open, newSong, putSong, getSong, listSongs, deleteSong, cloudCollection,
     putImage, listImages, getImageBlob,
     getMeta, setMeta, exportAll, importAll,
     generateId, summarize, SCHEMA_VERSION,

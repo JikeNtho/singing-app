@@ -166,7 +166,11 @@
       onRemoveAnnotation: (id) => ScoreEdit.removeAnnotation(id, renderCurrent),
     });
 
-    editToggle.textContent = editMode ? I18N.t('sbDoneEditing') : I18N.t('sbEdit');
+    // A pencil, not a word: it sits in a tight header and the state is
+    // carried by the highlight plus the editing controls appearing.
+    editToggle.textContent = editMode ? '✓' : '✎';
+    editToggle.title = editMode ? I18N.t('sbDoneEditing') : I18N.t('sbEdit');
+    editToggle.setAttribute('aria-label', editToggle.title);
     editToggle.classList.toggle('active', editMode);
   }
 
