@@ -476,5 +476,14 @@ UNHANDLED: ${reason}`.trim();
   renderList();
   renderKeyStatus();
 
-  window.SongbookTab = { stop };
+  // Signing in or out swaps which backend holds the songbook, so the list
+  // has to be re-read and any open song closed -- it belongs to whoever
+  // was signed in a moment ago.
+  async function reload() {
+    currentSong = null;
+    showView('list');
+    await renderList();
+  }
+
+  window.SongbookTab = { stop, reload };
 })();

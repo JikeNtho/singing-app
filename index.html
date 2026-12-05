@@ -54,6 +54,40 @@
   </section>
 
   <section id="tab-me" class="tab-panel">
+
+    <!-- Hidden entirely unless config.js names a Supabase project: without
+         one there is no login to offer and an empty form would only puzzle. -->
+    <div id="me-account" class="me-account" hidden>
+      <h2 class="me-heading" data-i18n="authHeading">Account</h2>
+
+      <div id="me-signed-out" hidden>
+        <p class="hint small" data-i18n="authWhy">Sign in to keep your songbook with you.</p>
+        <label class="auth-field">
+          <span data-i18n="authEmail">Email</span>
+          <input type="email" id="auth-email" autocomplete="email" inputmode="email"
+                 autocapitalize="none" spellcheck="false" placeholder="you@example.com">
+        </label>
+        <label class="auth-field">
+          <span data-i18n="authPassword">Password</span>
+          <input type="password" id="auth-password" autocomplete="current-password" placeholder="••••••">
+        </label>
+        <p class="hint small" data-i18n="authPasswordHint">At least 6 characters.</p>
+        <div class="auth-actions">
+          <button id="auth-signin" type="button" data-i18n="authSignIn">Sign in</button>
+          <button id="auth-signup" type="button" class="secondary-btn" data-i18n="authSignUp">Create account</button>
+        </div>
+      </div>
+
+      <div id="me-signed-in" hidden>
+        <div class="me-row">
+          <span id="auth-who"></span>
+          <button id="auth-signout" type="button" class="lang-toggle" data-i18n="authSignOut">Sign out</button>
+        </div>
+        <p class="hint small" data-i18n="authSynced">Your songbook is saved to your account.</p>
+      </div>
+
+      <p id="auth-status" class="hint small" role="status"></p>
+    </div>
   
     <div class="profile-selector">
       <label>
@@ -211,7 +245,9 @@
     }());
   </script>
   <script src="dialog.js?v=20261205h"></script>
+  <script src="config.js?v=20261205h"></script>
   <script src="cloud.js?v=20261205h"></script>
+  <script src="auth.js?v=20261205h"></script>
   <script src="i18n.js?v=20261205h"></script>
   <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
        migration needs the voice-type presets and note/frequency conversion. -->
@@ -228,6 +264,7 @@
   <script src="score-edit.js?v=20261205h"></script>
   <script src="score-ocr.js?v=20261205h"></script>
   <script src="songbook.js?v=20261205h"></script>
+  <script src="auth-ui.js?v=20261205h"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');

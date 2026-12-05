@@ -122,16 +122,61 @@ const SongDB = (() => {
     };
   }
 
-  // When the page runs as a published artifact, songs live in the shared
-  // store under the viewer's own private path, so they follow the person
-  // across devices and stay invisible to everyone else. Locally there is
-  // no such store, and IndexedDB keeps them on this device.
-  async function cloudCollection() {
+  // Songs live wherever this copy of the app has somewhere better than
+  // this one browser to put them, checked in order:
+  //
+  //   1. a signed-in Supabase account (the hosted app), so a songbook
+  //      follows the person between their phone and their laptop;
+  //   2. the artifact runtime's private per-viewer store (published as a
+  //      Claude artifact), which gives the same thing without a login;
+  //   3. nothing -- and IndexedDB keeps them on this device.
+  //
+  // Both remote backends present the same doc().get/set/delete shape, so
+  // there is one code path below rather than three.
+  async function remoteCollection() {
+    if (typeof Auth !== 'undefined' && Auth.available()) {
+      await Auth.ready();
+      const mine = Auth.songs();
+      if (mine) return mine;
+    }
     if (typeof Cloud === 'undefined') return null;
     if (!(await Cloud.online())) return null;
     const path = await Cloud.songsPath();
     const database = await Cloud.db();
-    return path && database ? database.collection(path) : null;
+    if (!path || !database) return null;
+    return jsonCollection(database.collection(path));
+  }
+
+  // The artifact store holds plain values, so songs go in as JSON text.
+  // Wrapping it here means putSong hands every backend the same object
+  // and no caller has to know which one answered.
+  function jsonCollection(collection) {
+    return {
+      doc(id) {
+        const ref = collection.doc(id);
+        return {
+          get: () => ref.get(),
+          set: (value) => ref.set({
+            song: JSON.stringify(value.song),
+            updatedAt: value.updatedAt,
+          }),
+          delete: () => ref.delete(),
+        };
+      },
+      get: () => collection.get(),
+    };
+  }
+
+  // The artifact store takes a JSON string; Supabase stores real jsonb.
+  // Accept either, so one backend's rows are readable after an export and
+  // import into the other.
+  function decodeSong(value) {
+    if (!value) return null;
+    try {
+      return migrateSong(typeof value === 'string' ? JSON.parse(value) : value);
+    } catch (err) {
+      return null;
+    }
   }
 
   async function putSong(song) {
@@ -139,9 +184,9 @@ const SongDB = (() => {
     if (!record.id) record.id = generateId();
     if (!record.schemaVersion) record.schemaVersion = SCHEMA_VERSION;
 
-    const remote = await cloudCollection();
+    const remote = await remoteCollection();
     if (remote) {
-      await remote.doc(record.id).set({ song: JSON.stringify(record), updatedAt: record.updatedAt });
+      await remote.doc(record.id).set({ song: record, updatedAt: record.updatedAt });
       return record;
     }
     // songs and songIndex are written in ONE transaction so they cannot diverge.
@@ -153,26 +198,25 @@ const SongDB = (() => {
   }
 
   async function getSong(id) {
-    const remote = await cloudCollection();
+    const remote = await remoteCollection();
     if (remote) {
       const snap = await remote.doc(id).get();
       const data = snap.exists ? snap.data() : null;
-      if (!data || !data.song) return null;
-      try { return migrateSong(JSON.parse(data.song)); } catch (err) { return null; }
+      return data ? decodeSong(data.song) : null;
     }
     const song = await tx('songs', 'readonly', (s) => box(s.songs.get(id)));
     return migrateSong(song || null);
   }
 
   async function listSongs() {
-    const remote = await cloudCollection();
+    const remote = await remoteCollection();
     if (remote) {
       const snap = await remote.get();
       const rows = [];
       snap.docs.forEach((doc) => {
         const data = doc.data();
-        if (!data || !data.song) return;
-        try { rows.push(summarize(JSON.parse(data.song))); } catch (err) { /* skip */ }
+        const song = data ? decodeSong(data.song) : null;
+        if (song) rows.push(summarize(song));
       });
       return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
     }
@@ -181,7 +225,7 @@ const SongDB = (() => {
   }
 
   async function deleteSong(id) {
-    const remote = await cloudCollection();
+    const remote = await remoteCollection();
     if (remote) {
       await remote.doc(id).delete();
       return;
@@ -266,7 +310,7 @@ const SongDB = (() => {
   }
 
   return {
-    open, newSong, putSong, getSong, listSongs, deleteSong, cloudCollection,
+    open, newSong, putSong, getSong, listSongs, deleteSong, remoteCollection,
     putImage, listImages, getImageBlob,
     getMeta, setMeta, exportAll, importAll,
     generateId, summarize, SCHEMA_VERSION,
