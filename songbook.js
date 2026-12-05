@@ -202,19 +202,23 @@
 
   deleteBtn.addEventListener('click', async () => {
     if (!currentSong) return;
-    if (!window.confirm(I18N.t('sbDeleteConfirm'))) return;
+    if (!await Dialog.confirm(I18N.t('sbDeleteConfirm'), { danger: true })) return;
     await SongDB.deleteSong(currentSong.id);
     renderList();
   });
 
   newSongBtn.addEventListener('click', async () => {
-    const title = window.prompt(I18N.t('sbNewTitlePrompt'), '');
-    if (!title) return;
-    const artist = window.prompt(I18N.t('sbNewArtistPrompt'), '') || '';
-    const keyRaw = window.prompt(I18N.t('sbNewKeyPrompt'), '1=C') || '1=C';
-    const key = Jianpu.parseKeyMark(keyRaw);
+    const answers = await Dialog.form(I18N.t('sbNewSong'), [
+      { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: '' },
+      { name: 'artist', label: I18N.t('sbNewArtistPrompt'), value: '' },
+      { name: 'keyRaw', label: I18N.t('sbNewKeyPrompt'), value: '1=C' },
+    ]);
+    if (!answers || !answers.title.trim()) return;
+    const title = answers.title.trim();
+    const artist = answers.artist.trim();
+    const key = Jianpu.parseKeyMark(answers.keyRaw.trim() || '1=C');
     if (!key) {
-      window.alert(I18N.t('sbBadKey'));
+      await Dialog.alert(I18N.t('sbBadKey'));
       return;
     }
     const song = await SongDB.putSong(SongDB.newSong({
@@ -240,7 +244,7 @@
     const title = currentSong.title || '';
     const artist = currentSong.artist || '';
     if (!title) {
-      window.alert(I18N.t('lyNeedTitle'));
+      await Dialog.alert(I18N.t('lyNeedTitle'));
       return;
     }
 
@@ -252,7 +256,7 @@
 
       setScanStatus('');
       if (!breaks.length) {
-        window.alert(I18N.t('lyNoBreaks'));
+        await Dialog.alert(I18N.t('lyNoBreaks'));
         return;
       }
 
@@ -262,7 +266,7 @@
       const message = matchRatio < 0.5
         ? `${I18N.t('lyWeakMatch')} (${percent}%)`
         : `${I18N.t('lyConfirm')} (${percent}%, ${breaks.length + 1} ${I18N.t('lyPhrases')})`;
-      if (!window.confirm(message)) return;
+      if (!await Dialog.confirm(message)) return;
 
       Lyrics.applyBreaks(currentSong, breaks);
       currentSong.source = { ...(currentSong.source || {}), phrasing: 'published-lyrics' };
@@ -271,7 +275,7 @@
     } catch (err) {
       console.error(err);
       setScanStatus('');
-      window.alert(I18N.t(err.message === 'lyrics-not-found' ? 'lyNotFound' : 'lyLookupFailed'));
+      await Dialog.alert(I18N.t(err.message === 'lyrics-not-found' ? 'lyNotFound' : 'lyLookupFailed'));
     }
   }
 
@@ -329,8 +333,12 @@
     scanBtn.disabled = true;
 
     try {
-      const title = window.prompt(I18N.t('sbNewTitlePrompt'), '') || I18N.t('sbUntitled');
-      const artist = window.prompt(I18N.t('sbNewArtistPrompt'), '') || '';
+      const naming = await Dialog.form(I18N.t('sbScan'), [
+        { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: '' },
+        { name: 'artist', label: I18N.t('sbNewArtistPrompt'), value: '' },
+      ]);
+      const title = (naming && naming.title.trim()) || I18N.t('sbUntitled');
+      const artist = (naming && naming.artist.trim()) || '';
 
       // One request per page: a failure costs one page rather than the whole
       // score, and each page gets the model's full attention and pixel budget.

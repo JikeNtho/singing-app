@@ -62,27 +62,27 @@
     switchToActiveProfile();
   });
 
-  profileNewBtn.addEventListener('click', () => {
-    const name = window.prompt(I18N.t('vpNewProfileNamePrompt'));
+  profileNewBtn.addEventListener('click', async () => {
+    const name = await Dialog.prompt(I18N.t('vpNewProfileNamePrompt'));
     if (!name || !name.trim()) return;
     Profiles.create(name.trim());
     renderProfileSelector();
     switchToActiveProfile();
   });
 
-  profileRenameBtn.addEventListener('click', () => {
+  profileRenameBtn.addEventListener('click', async () => {
     const active = Profiles.getActive();
     if (!active) return;
-    const name = window.prompt(I18N.t('vpRenameProfilePrompt'), active.name);
+    const name = await Dialog.prompt(I18N.t('vpRenameProfilePrompt'), active.name);
     if (!name || !name.trim()) return;
     Profiles.rename(active.id, name.trim());
     renderProfileSelector();
   });
 
-  profileDeleteBtn.addEventListener('click', () => {
+  profileDeleteBtn.addEventListener('click', async () => {
     const active = Profiles.getActive();
     if (!active) return;
-    if (!window.confirm(I18N.t('vpDeleteProfileConfirm'))) return;
+    if (!await Dialog.confirm(I18N.t('vpDeleteProfileConfirm'), { danger: true })) return;
     Profiles.remove(active.id);
     renderProfileSelector();
     switchToActiveProfile();

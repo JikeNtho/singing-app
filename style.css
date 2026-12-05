@@ -1047,3 +1047,66 @@ select, input[type="text"], input[type="password"], textarea {
 .se-choice { background: var(--ios-card-2); border: none; color: var(--ios-label); }
 .se-choice.active { background: var(--ios-accent); color: #04140a; }
 .se-undo { background: rgba(44, 44, 46, 0.95); border: none; border-radius: 999px; }
+
+.fatal-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  margin: 0 0 0.8rem;
+  padding: 0.7rem 0.9rem;
+  background: #4a1d1d;
+  border: 1px solid #ff453a;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #ffd7d4;
+}
+
+/* ===== In-page dialogs =====
+   window.prompt and window.confirm are blocked inside cross-origin
+   iframes, which is where the published app runs, so these replace them. */
+
+.dlg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1rem;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.55);
+}
+
+@media (min-height: 560px) { .dlg-backdrop { align-items: center; } }
+
+.dlg-card {
+  width: 100%;
+  max-width: 24rem;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 1.1rem;
+  background: #1c1c1e;
+  border: 1px solid #38383a;
+  border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.dlg-title { font-size: 1.02rem; font-weight: 600; margin-bottom: 0.5rem; }
+.dlg-body {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: #8e8e93;
+  margin-bottom: 0.8rem;
+  word-break: break-word;
+}
+
+.dlg-field { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.7rem; font-size: 0.8rem; color: #8e8e93; }
+.dlg-input { width: 100%; margin: 0; font-size: 1rem; }
+.dlg-card .dlg-input { margin-bottom: 0.8rem; }
+.dlg-field .dlg-input { margin-bottom: 0; }
+
+.dlg-actions { display: flex; gap: 0.5rem; margin-top: 0.3rem; }
+.dlg-btn { flex: 1; margin: 0; min-height: 44px; }
+.dlg-primary { background: #4ade80; color: #04140a; font-weight: 600; }
+.dlg-danger { background: #ff453a; color: #fff; font-weight: 600; }

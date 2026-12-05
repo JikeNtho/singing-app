@@ -234,10 +234,10 @@ const ScoreEdit = (() => {
 
   // --- lyric editing -------------------------------------------------------
 
-  function editLyrics(line, afterwards) {
+  async function editLyrics(line, afterwards) {
     closeSheet();
     const oldText = line.text || '';
-    const next = window.prompt(I18N.t('seEditLyricsPrompt'), oldText);
+    const next = await Dialog.prompt(I18N.t('seEditLyricsPrompt'), oldText, { multiline: true });
     if (next === null || next === oldText) return;
 
     // Work out the remap first, so the mutation below is a plain assignment
@@ -265,8 +265,8 @@ const ScoreEdit = (() => {
     if (afterwards) afterwards();
   }
 
-  function addLine(afterwards) {
-    const text = window.prompt(I18N.t('seNewLinePrompt'), '');
+  async function addLine(afterwards) {
+    const text = await Dialog.prompt(I18N.t('seNewLinePrompt'), '');
     if (!text) return;
     const chars = Array.from(text);
     const newLine = {
@@ -288,15 +288,15 @@ const ScoreEdit = (() => {
   // A staff "system" often carries several sung phrases, which read as one
   // long run in a lyrics-first view. Splitting is explicit rather than
   // guessed from punctuation: only the singer knows where a phrase ends.
-  function splitLine(line, afterwards) {
+  async function splitLine(line, afterwards) {
     closeSheet();
     const text = line.text || '';
     if (Array.from(text).length < 2) return;
 
-    const answer = window.prompt(
-      `${I18N.t('seSplitPrompt')}
-${text}`,
-      String(Math.ceil(Array.from(text).length / 2))
+    const answer = await Dialog.prompt(
+      I18N.t('seSplitPrompt'),
+      String(Math.ceil(Array.from(text).length / 2)),
+      { body: text }
     );
     if (answer === null) return;
 
@@ -401,8 +401,8 @@ ${text}`,
     Annotations.placementSyllables().forEach((syllable) => {
       choiceButton(placementRow, syllable, false, () => addOne('placement', syllable));
     });
-    choiceButton(placementRow, '＋', false, () => {
-      const value = window.prompt(I18N.t('anPlacementPrompt'), '');
+    choiceButton(placementRow, '＋', false, async () => {
+      const value = await Dialog.prompt(I18N.t('anPlacementPrompt'), '');
       if (value && value.trim()) addOne('placement', value.trim());
     });
 
@@ -423,8 +423,8 @@ ${text}`,
     textLabel.textContent = I18N.t('anTextNote');
     sheet.appendChild(textLabel);
     const textRow = buttonRow(sheet, 'se-row-wrap');
-    choiceButton(textRow, '✎ ' + I18N.t('anWriteNote'), false, () => {
-      const value = window.prompt(I18N.t('anTextPrompt'), '');
+    choiceButton(textRow, '✎ ' + I18N.t('anWriteNote'), false, async () => {
+      const value = await Dialog.prompt(I18N.t('anTextPrompt'), '');
       if (value && value.trim()) addOne('text', value.trim());
     });
 
