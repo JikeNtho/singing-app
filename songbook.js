@@ -149,6 +149,9 @@
       onAddLine: () => ScoreEdit.addLine(renderCurrent),
       onSplitLine: (line) => ScoreEdit.splitLine(line, renderCurrent),
       onProfileChange: renderCurrent,
+      onAnnotate: (line, startChar, endChar) =>
+        ScoreEdit.openAnnotationSheet(line, startChar, endChar, renderCurrent),
+      onRemoveAnnotation: (id) => ScoreEdit.removeAnnotation(id, renderCurrent),
     });
 
     editToggle.textContent = editMode ? I18N.t('sbDoneEditing') : I18N.t('sbEdit');

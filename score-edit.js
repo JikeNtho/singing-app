@@ -336,6 +336,106 @@ ${text}`,
     if (afterwards) afterwards();
   }
 
+  // --- the annotation sheet ------------------------------------------------
+
+  function openAnnotationSheet(line, startChar, endChar, afterwards) {
+    closeSheet();
+    sheet = document.createElement('div');
+    sheet.className = 'se-sheet';
+
+    const selected = (line.text || '').slice(startChar, endChar);
+    const refresh = () => {
+      openAnnotationSheet(line, startChar, endChar, afterwards);
+      if (afterwards) afterwards();
+    };
+
+    const head = document.createElement('div');
+    head.className = 'se-head';
+    const title = document.createElement('span');
+    title.className = 'se-head-title';
+    title.textContent = `${I18N.t('anFor')} "${selected}"`;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'se-close';
+    close.textContent = '✕';
+    close.addEventListener('click', closeSheet);
+    head.append(title, close);
+    sheet.appendChild(head);
+
+    const existing = Annotations.covering(song, line.id, startChar, endChar);
+    if (existing.length) {
+      const current = document.createElement('div');
+      current.className = 'se-row se-row-wrap';
+      existing.forEach((a) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'se-choice se-danger';
+        chip.textContent = `${a.value} ✕`;
+        chip.title = I18N.t('anRemove');
+        chip.addEventListener('click', () => {
+          applyEdit(I18N.t('anRemoved'), () => Annotations.remove(song, a.id));
+          refresh();
+        });
+        current.appendChild(chip);
+      });
+      const label = document.createElement('div');
+      label.className = 'se-label';
+      label.textContent = I18N.t('anExisting');
+      sheet.append(label, current);
+    }
+
+    const addOne = (type, value) => {
+      applyEdit(I18N.t('anAdded'), () => {
+        Annotations.add(song, { lineId: line.id, startChar, endChar, type, value });
+      });
+      refresh();
+    };
+
+    // 发声位置辅助音: a tap row of the usual syllables, plus free text for
+    // anything not listed.
+    const placementLabel = document.createElement('div');
+    placementLabel.className = 'se-label';
+    placementLabel.textContent = I18N.t('anPlacement');
+    sheet.appendChild(placementLabel);
+    const placementRow = buttonRow(sheet, 'se-row-wrap');
+    Annotations.placementSyllables().forEach((syllable) => {
+      choiceButton(placementRow, syllable, false, () => addOne('placement', syllable));
+    });
+    choiceButton(placementRow, '＋', false, () => {
+      const value = window.prompt(I18N.t('anPlacementPrompt'), '');
+      if (value && value.trim()) addOne('placement', value.trim());
+    });
+
+    // Quick marks.
+    const markLabelEl = document.createElement('div');
+    markLabelEl.className = 'se-label';
+    markLabelEl.textContent = I18N.t('anMarks');
+    sheet.appendChild(markLabelEl);
+    const markRow = buttonRow(sheet, 'se-row-wrap');
+    Annotations.quickMarks().forEach((mark) => {
+      choiceButton(markRow, `${mark.glyph} ${Annotations.markLabel(mark)}`, false,
+        () => addOne('mark', mark.glyph));
+    });
+
+    // Free text.
+    const textLabel = document.createElement('div');
+    textLabel.className = 'se-label';
+    textLabel.textContent = I18N.t('anTextNote');
+    sheet.appendChild(textLabel);
+    const textRow = buttonRow(sheet, 'se-row-wrap');
+    choiceButton(textRow, '✎ ' + I18N.t('anWriteNote'), false, () => {
+      const value = window.prompt(I18N.t('anTextPrompt'), '');
+      if (value && value.trim()) addOne('text', value.trim());
+    });
+
+    document.body.appendChild(sheet);
+  }
+
+  function removeAnnotation(id, afterwards) {
+    applyEdit(I18N.t('anRemoved'), () => Annotations.remove(song, id));
+    if (afterwards) afterwards();
+  }
+
   function attach(targetSong, commitCallback) {
     song = targetSong;
     onCommit = commitCallback;
@@ -343,6 +443,7 @@ ${text}`,
 
   return {
     attach, openNoteSheet, closeSheet, editLyrics, addLine, splitLine,
+    openAnnotationSheet, removeAnnotation,
     shiftFollowing, shiftNoteChar,
   };
 })();

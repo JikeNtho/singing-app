@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-11-29i';
+  const BUILD = 'score-view 2026-12-05b';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -146,6 +146,18 @@ const ScoreView = (() => {
 
   // --- rendering -----------------------------------------------------------
 
+  // Where a line may wrap. In order of preference: a space printed in the
+  // lyrics (the score's own phrasing), then a barline (the music's own
+  // phrasing). Anywhere else is mid-word and should hold together.
+  function phraseBoundaryBefore(line, notes, index) {
+    if (index === 0) return false;
+    const previous = notes[index - 1];
+    const current = notes[index];
+    const between = (line.text || '').slice(previous.ce, current.cs);
+    if (/\s/.test(between)) return true;
+    return Boolean(previous.bar);
+  }
+
   function renderLine(song, line, profile) {
     const lineEl = document.createElement('div');
     lineEl.className = 'sv-line';
@@ -158,7 +170,14 @@ const ScoreView = (() => {
     // the row purely from notes means a failed transcription renders as a
     // blank strip, which hides the evidence needed to tell what went wrong.
     if (!(line.notes || []).length) {
+      let group = null;
       Array.from(line.text || '').forEach((ch) => {
+        if (/\s/.test(ch)) { group = null; return; }
+        if (!group) {
+          group = document.createElement('div');
+          group.className = 'sv-phrase';
+          strip.appendChild(group);
+        }
         const col = document.createElement('div');
         col.className = 'sv-col sv-col-noteless';
         const noteCell = document.createElement('span');
@@ -170,7 +189,7 @@ const ScoreView = (() => {
         lyricCell.className = 'sv-lyric zone-unknown';
         lyricCell.textContent = ch;
         col.append(noteCell, letterCell, lyricCell);
-        strip.appendChild(col);
+        group.appendChild(col);
       });
 
       const flag = document.createElement('div');
@@ -181,7 +200,18 @@ const ScoreView = (() => {
       lineEl.appendChild(flag);
     }
 
-    (line.notes || []).forEach((note, index) => {
+    const notes = line.notes || [];
+    let phrase = null;
+    const startPhrase = () => {
+      phrase = document.createElement('div');
+      phrase.className = 'sv-phrase';
+      strip.appendChild(phrase);
+      return phrase;
+    };
+
+    notes.forEach((note, index) => {
+      if (!phrase || phraseBoundaryBefore(line, notes, index)) startPhrase();
+
       const col = document.createElement('button');
       col.type = 'button';
       col.className = 'sv-col';
@@ -194,6 +224,20 @@ const ScoreView = (() => {
       // The 简谱 digit. It deliberately does NOT change when you transpose:
       // in 简谱 the number is a scale degree, so re-keying the song leaves
       // the numbers alone. The letter name below is what moves.
+      // Rows above the note, each only rendered when something is there,
+      // so an unannotated song stays clean.
+      const touching = Annotations.covering(song, line.id, note.cs, note.ce);
+
+      const placementCell = document.createElement('span');
+      placementCell.className = 'sv-placement';
+      placementCell.textContent = touching
+        .filter((a) => a.type === 'placement').map((a) => a.value).join('/');
+
+      const markCell = document.createElement('span');
+      markCell.className = 'sv-mark';
+      markCell.textContent = touching
+        .filter((a) => a.type === 'mark').map((a) => a.value).join('');
+
       const noteCell = document.createElement('span');
       noteCell.className = 'sv-note';
       if (note.conf === 'low' || (note.warn || []).length) noteCell.classList.add('sv-unsure');
@@ -216,7 +260,8 @@ const ScoreView = (() => {
         ? ''
         : (line.text || '').slice(note.cs, note.ce) || '';
 
-      col.append(noteCell, letterCell, lyricCell);
+      if (touching.some((a) => a.type === 'text')) col.classList.add('sv-has-note');
+      col.append(placementCell, markCell, noteCell, letterCell, lyricCell);
 
       if (midi != null) {
         const label = `${Jianpu.midiToName(midi)} · ${I18N.t('sv' + (zone ? zone[0].toUpperCase() + zone.slice(1) : 'Unknown'))}`;
@@ -227,7 +272,31 @@ const ScoreView = (() => {
         if (editMode && hooks.onEditNote) hooks.onEditNote(line, index);
         else playNote(song, note);
       });
-      strip.appendChild(col);
+
+      // Press and hold to annotate, in either mode: the common action
+      // (hearing the note) stays a plain tap.
+      let holdTimer = null;
+      const beginHold = () => {
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          if (hooks.onAnnotate) hooks.onAnnotate(line, note.cs, note.ce);
+        }, 450);
+      };
+      const cancelHold = () => { if (holdTimer) clearTimeout(holdTimer); holdTimer = null; };
+      col.addEventListener('pointerdown', beginHold);
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => col.addEventListener(e, cancelHold));
+      col.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        cancelHold();
+        if (hooks.onAnnotate) hooks.onAnnotate(line, note.cs, note.ce);
+      });
+      phrase.appendChild(col);
+    });
+
+    // A phrase with no break in it can still outrun a phone screen; let only
+    // those wrap internally, so ordinary phrases stay intact.
+    strip.querySelectorAll('.sv-phrase').forEach((el) => {
+      if (el.children.length > 9) el.classList.add('sv-phrase-long');
     });
 
     const playBtn = document.createElement('button');
@@ -239,6 +308,29 @@ const ScoreView = (() => {
     playBtn.addEventListener('click', () => playLine(song, line, lineEl));
 
     lineEl.append(strip, playBtn);
+
+    const textNotes = Annotations.forLine(song, line.id).filter((a) => a.type === 'text');
+    if (textNotes.length) {
+      const list = document.createElement('div');
+      list.className = 'sv-text-notes';
+      textNotes.forEach((a) => {
+        const chip = document.createElement('div');
+        chip.className = 'note-chip';
+        const quote = document.createElement('span');
+        quote.className = 'note-chip-quote';
+        quote.textContent = `"${(line.text || '').slice(a.startChar, a.endChar)}"`;
+        const body = document.createElement('span');
+        body.textContent = ` ${a.value}`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'note-chip-delete';
+        del.textContent = '✕';
+        del.addEventListener('click', () => hooks.onRemoveAnnotation && hooks.onRemoveAnnotation(a.id));
+        chip.append(quote, body, del);
+        list.appendChild(chip);
+      });
+      lineEl.appendChild(list);
+    }
 
     if (editMode) {
       const tools = document.createElement('div');

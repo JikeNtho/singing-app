@@ -808,3 +808,33 @@ textarea {
   font-size: 0.75rem;
   color: #777;
 }
+
+/* A phrase is the unit that stays together when a line wraps: the text
+   between two printed spaces, or between barlines. Only a phrase longer
+   than a screenful is allowed to break inside itself. */
+.sv-phrase {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.1rem;
+  margin-right: 0.55rem;
+}
+
+.sv-phrase-long { flex-wrap: wrap; }
+
+/* Annotation rows above the note. Each collapses to nothing when empty,
+   so an unannotated song keeps its original spacing. */
+.sv-placement,
+.sv-mark {
+  font-size: 0.65rem;
+  line-height: 1.1;
+  min-height: 0;
+  text-align: center;
+}
+
+.sv-placement { color: #7dd3fc; }
+.sv-mark { color: #eab308; font-size: 0.8rem; }
+
+.sv-col.sv-has-note .sv-lyric { box-shadow: inset 0 -2px 0 #7dd3fc; }
+
+.sv-text-notes { width: 100%; margin-top: 0.3rem; }
