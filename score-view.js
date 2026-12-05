@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-12-05d';
+  const BUILD = 'score-view 2026-12-05f';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -30,6 +30,22 @@ const ScoreView = (() => {
   // lyrics-first view - but it is still real music, so hide rather than drop.
   function isInstrumental(line) {
     return !String(line.text || '').trim();
+  }
+
+  const REVIEW_KEY = 'singingAssistant.reviewOnly';
+  function reviewOnly() {
+    try { return localStorage.getItem(REVIEW_KEY) === '1'; } catch (err) { return false; }
+  }
+  function setReviewOnly(on) {
+    try { localStorage.setItem(REVIEW_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
+  }
+
+  // A line worth a second look: the scanner was unsure, a check failed, or
+  // it read no notes at all.
+  function needsReview(line) {
+    return Boolean(line.needsReview)
+      || !(line.notes || []).length
+      || (line.notes || []).some((n) => n.conf === 'low' || (n.warn || []).length);
   }
 
   // --- audio ---------------------------------------------------------------
@@ -102,7 +118,15 @@ const ScoreView = (() => {
         playNote(song, note);
         const columns = lineEl.querySelectorAll('.sv-col');
         columns.forEach((c) => c.classList.remove('playing'));
-        if (columns[index]) columns[index].classList.add('playing');
+        const current = columns[index];
+        if (!current) return;
+        current.classList.add('playing');
+        // Keep the sounding note on screen, so a long song can be followed
+        // without touching the phone while singing.
+        const box = current.getBoundingClientRect();
+        if (box.top < 90 || box.bottom > window.innerHeight - 120) {
+          current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
       }, offsetMs));
       offsetMs += durationMs;
     });
@@ -465,6 +489,21 @@ const ScoreView = (() => {
       controls.appendChild(rephrase);
     }
 
+    const reviewCount = (song.lines || []).filter(needsReview).length;
+    if (reviewCount) {
+      const only = document.createElement('button');
+      only.type = 'button';
+      const on = reviewOnly();
+      only.className = on ? 'active' : '';
+      only.textContent = (on ? I18N.t('svShowAllLines') : I18N.t('svOnlyNeedingReview'))
+        + ` (${reviewCount})`;
+      only.addEventListener('click', () => {
+        setReviewOnly(!reviewOnly());
+        if (hooks.onProfileChange) hooks.onProfileChange();
+      });
+      controls.appendChild(only);
+    }
+
     const instrumentalCount = (song.lines || []).filter(isInstrumental).length;
     if (instrumentalCount) {
       const toggle = document.createElement('button');
@@ -480,7 +519,11 @@ const ScoreView = (() => {
       controls.appendChild(toggle);
     }
 
-    header.append(titleEl, keyRow, profileEl, controls);
+    const hint = document.createElement('p');
+    hint.className = 'sv-annotate-hint hint small';
+    hint.textContent = I18N.t('svAnnotateHint');
+
+    header.append(titleEl, keyRow, profileEl, controls, hint);
     container.appendChild(header);
   }
 
@@ -574,8 +617,10 @@ const ScoreView = (() => {
     const body = document.createElement('div');
     body.className = 'sv-body';
     const hiding = hideInstrumental();
+    const filtering = reviewOnly() && (song.lines || []).some(needsReview);
     let hidden = 0;
     (song.lines || []).forEach((line) => {
+      if (filtering && !needsReview(line)) { hidden++; return; }
       if (hiding && isInstrumental(line)) { hidden++; return; }
       body.appendChild(renderLine(song, line, profile));
     });
@@ -584,7 +629,7 @@ const ScoreView = (() => {
     if (hidden) {
       const note = document.createElement('p');
       note.className = 'sv-hidden-note';
-      note.textContent = `${hidden} ${I18N.t('svInstrumentalHidden')}`;
+      note.textContent = `${hidden} ${I18N.t(reviewOnly() ? 'svLinesHidden' : 'svInstrumentalHidden')}`;
       container.appendChild(note);
     }
 

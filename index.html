@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Singing Assistant 唱歌辅助</title>
-  <link rel="stylesheet" href="style.css?v=20261205e">
+  <link rel="stylesheet" href="style.css?v=20261205f">
 </head>
 <body>
   <div class="topbar">
@@ -12,13 +12,36 @@
     <button id="lang-toggle" class="lang-toggle">中文</button>
   </div>
 
-  <div class="tabs">
-    <button class="tab-btn active" data-tab="live" data-i18n="tabLive">Live Pitch</button>
-    <button class="tab-btn" data-tab="profile" data-i18n="tabProfile">Voice Profile</button>
-    <button class="tab-btn" data-tab="songbook" data-i18n="tabSongbook">Songbook</button>
-  </div>
+  <main id="app-main">
+  <section id="tab-songbook" class="tab-panel active">
+    <div id="sb-view-list">
+      <button id="sb-scan" data-i18n="sbScan">📷 Scan a 简谱</button>
+      <button id="sb-new-song" data-i18n="sbNewSong">+ New song</button>
+      <input type="file" id="sb-scan-input" accept="image/*" multiple hidden>
+      <p id="sb-scan-status" class="hint" hidden></p>
 
-  <section id="tab-live" class="tab-panel active">
+      <button id="sb-add-demo" data-i18n="sbAddSample">Add a sample song</button>
+      <p class="hint small" data-i18n="sbScanComingSoon">Scanning a 简谱 photo isn't built yet — the sample is here so you can see how a score looks.</p>
+      <div id="sb-list" class="song-list"></div>
+      <details class="audio-check">
+        <summary data-i18n="sbAudioCheck">Sound not working? Tap to test</summary>
+        <button id="sb-audio-test" data-i18n="sbAudioTestBtn">Play a test tone</button>
+        <pre id="sb-audio-report" class="audio-report"></pre>
+      </details>
+      <p id="sb-empty" class="hint" data-i18n="sbEmpty" hidden>No songs yet.</p>
+    </div>
+
+    <div id="sb-view-song" hidden>
+      <div class="sb-song-bar">
+        <button id="sb-back" class="back-btn" data-i18n="sbBack">← Back</button>
+        <button id="sb-edit-toggle" data-i18n="sbEdit">Edit</button>
+      </div>
+      <div id="sb-score" class="score"></div>
+      <button id="sb-delete" class="danger-btn" data-i18n="sbDelete">Delete song</button>
+    </div>
+  </section>
+
+  <section id="tab-live" class="tab-panel">
     <p class="hint" data-i18n="liveHint">Click Start, allow microphone access, then sing or hum a sustained note.</p>
     <button id="live-start-stop" data-i18n="startBtn">Start</button>
     <div id="live-note-display" class="note-display">—</div>
@@ -26,7 +49,8 @@
     <p id="live-error" class="error"></p>
   </section>
 
-  <section id="tab-profile" class="tab-panel">
+  <section id="tab-me" class="tab-panel">
+  
     <div class="profile-selector">
       <label>
         <span data-i18n="vpProfileLabel">Profile</span>
@@ -123,15 +147,8 @@
 
     <p class="disclaimer" data-i18n="vpDisclaimer">Note: profiles are stored only in this browser on this device — they are not backed up or synced.</p>
     </div>
-  </section>
 
-
-  <section id="tab-songbook" class="tab-panel">
-    <div id="sb-view-list">
-      <button id="sb-scan" data-i18n="sbScan">📷 Scan a 简谱</button>
-      <button id="sb-new-song" data-i18n="sbNewSong">+ New song</button>
-      <input type="file" id="sb-scan-input" accept="image/*" multiple hidden>
-      <p id="sb-scan-status" class="hint" hidden></p>
+    <h2 class="me-heading" data-i18n="meSettings">Settings</h2>
 
       <details id="sb-key-box" class="audio-check">
         <summary data-i18n="sbApiKeySummary">Scanning setup (API key)</summary>
@@ -141,43 +158,49 @@
         <button id="sb-key-clear" class="danger-btn" data-i18n="sbApiKeyClear">Remove key</button>
         <p id="sb-key-status" class="hint small"></p>
       </details>
-      <button id="sb-add-demo" data-i18n="sbAddSample">Add a sample song</button>
-      <p class="hint small" data-i18n="sbScanComingSoon">Scanning a 简谱 photo isn't built yet — the sample is here so you can see how a score looks.</p>
-      <div id="sb-list" class="song-list"></div>
-      <details class="audio-check">
-        <summary data-i18n="sbAudioCheck">Sound not working? Tap to test</summary>
-        <button id="sb-audio-test" data-i18n="sbAudioTestBtn">Play a test tone</button>
-        <pre id="sb-audio-report" class="audio-report"></pre>
-      </details>
-      <p id="sb-empty" class="hint" data-i18n="sbEmpty" hidden>No songs yet.</p>
-    </div>
 
-    <div id="sb-view-song" hidden>
-      <div class="sb-song-bar">
-        <button id="sb-back" class="back-btn" data-i18n="sbBack">← Back</button>
-        <button id="sb-edit-toggle" data-i18n="sbEdit">Edit</button>
-      </div>
-      <div id="sb-score" class="score"></div>
-      <button id="sb-delete" class="danger-btn" data-i18n="sbDelete">Delete song</button>
-    </div>
+    <details class="audio-check">
+      <summary data-i18n="meBackup">Backup / move to another device</summary>
+      <p class="hint small" data-i18n="meBackupHelp">Songs live only in this browser. Export writes them to a file you can keep or open on another device.</p>
+      <button id="me-export" data-i18n="meExport">Export songbook</button>
+      <button id="me-import" data-i18n="meImport">Import songbook</button>
+      <input type="file" id="me-import-input" accept=".json,application/json" hidden>
+      <p id="me-backup-status" class="hint small"></p>
+    </details>
   </section>
+  </main>
 
-  <script src="i18n.js?v=20261205e"></script>
+  <nav class="bottom-nav">
+    <button class="tab-btn active" data-tab="songbook">
+      <span class="nav-icon" aria-hidden="true">♪</span>
+      <span data-i18n="tabSongbook">Songbook</span>
+    </button>
+    <button class="tab-btn" data-tab="live">
+      <span class="nav-icon" aria-hidden="true">◎</span>
+      <span data-i18n="tabTuner">Tuner</span>
+    </button>
+    <button class="tab-btn" data-tab="me">
+      <span class="nav-icon" aria-hidden="true">☰</span>
+      <span data-i18n="tabMe">Me</span>
+    </button>
+  </nav>
+
+  <script src="i18n.js?v=20261205f"></script>
   <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
        migration needs the voice-type presets and note/frequency conversion. -->
-  <script src="voice-defaults.js?v=20261205e"></script>
-  <script src="pitch.js?v=20261205e"></script>
-  <script src="profiles.js?v=20261205e"></script>
-  <script src="live-pitch.js?v=20261205e"></script>
-  <script src="voice-profile.js?v=20261205e"></script>
-  <script src="jianpu.js?v=20261205e"></script>
-  <script src="songdb.js?v=20261205e"></script>
-  <script src="annotations.js?v=20261205e"></script>
-  <script src="lyrics.js?v=20261205e"></script>
-  <script src="score-view.js?v=20261205e"></script>
-  <script src="score-edit.js?v=20261205e"></script>
-  <script src="score-ocr.js?v=20261205e"></script>
-  <script src="songbook.js?v=20261205e"></script>
+  <script src="voice-defaults.js?v=20261205f"></script>
+  <script src="pitch.js?v=20261205f"></script>
+  <script src="profiles.js?v=20261205f"></script>
+  <script src="live-pitch.js?v=20261205f"></script>
+  <script src="voice-profile.js?v=20261205f"></script>
+  <script src="jianpu.js?v=20261205f"></script>
+  <script src="songdb.js?v=20261205f"></script>
+  <script src="annotations.js?v=20261205f"></script>
+  <script src="lyrics.js?v=20261205f"></script>
+  <script src="score-view.js?v=20261205f"></script>
+  <script src="score-edit.js?v=20261205f"></script>
+  <script src="score-ocr.js?v=20261205f"></script>
+  <script src="songbook.js?v=20261205f"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');

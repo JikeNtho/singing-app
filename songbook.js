@@ -94,9 +94,20 @@
 
       const meta = document.createElement('div');
       meta.className = 'song-card-meta';
-      meta.textContent = [summary.artist, summary.keyRaw].filter(Boolean).join(' · ');
+      const when = summary.updatedAt
+        ? new Date(summary.updatedAt).toLocaleDateString()
+        : '';
+      meta.textContent = [summary.artist, summary.keyRaw, when].filter(Boolean).join(' · ');
 
       card.append(title, meta);
+
+      // Say what still needs attention, so the list doubles as a to-do.
+      if (summary.needsReviewCount) {
+        const badge = document.createElement('div');
+        badge.className = 'song-card-badge';
+        badge.textContent = `${summary.needsReviewCount} ${I18N.t('sbNeedChecking')}`;
+        card.appendChild(badge);
+      }
       card.addEventListener('click', () => openSong(summary.id));
       listEl.appendChild(card);
     });
@@ -388,6 +399,50 @@
 UNHANDLED: ${reason}`.trim();
   });
 
+  // --- backup -------------------------------------------------------------
+
+  const exportBtn = document.getElementById('me-export');
+  const importBtn = document.getElementById('me-import');
+  const importInput = document.getElementById('me-import-input');
+  const backupStatus = document.getElementById('me-backup-status');
+
+  exportBtn.addEventListener('click', async () => {
+    try {
+      const data = await SongDB.exportAll();
+      const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `songbook-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      backupStatus.textContent = `${data.songs.length} ${I18N.t('meExported')}`;
+    } catch (err) {
+      console.error(err);
+      backupStatus.textContent = I18N.t('meBackupFailed');
+    }
+  });
+
+  importBtn.addEventListener('click', () => { importInput.value = ''; importInput.click(); });
+
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files && importInput.files[0];
+    if (!file) return;
+    try {
+      const report = await SongDB.importAll(await file.text(), { mode: 'merge' });
+      backupStatus.textContent =
+        `${I18N.t('meImported')} +${report.added} / ~${report.updated}`
+        + (report.errors.length ? ` · ${report.errors.length} ${I18N.t('meImportErrors')}` : '');
+      renderList();
+    } catch (err) {
+      console.error(err);
+      backupStatus.textContent = I18N.t(
+        err.message === 'unrecognized-format' ? 'meBadFile' : 'meBackupFailed');
+    }
+  });
+
   // --- lifecycle -----------------------------------------------------------
 
   function stop() {
@@ -397,6 +452,13 @@ UNHANDLED: ${reason}`.trim();
   window.addEventListener('i18n:change', () => {
     if (!songView.hidden && currentSong) renderCurrent();
     else if (!listView.hidden) renderList();
+  });
+
+  // The list is also rebuilt on entering the tab, so a song added or
+  // renamed elsewhere shows up without a reload.
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    if (btn.dataset.tab !== 'songbook') return;
+    btn.addEventListener('click', () => { if (!listView.hidden) renderList(); });
   });
 
   renderList();
