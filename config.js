@@ -19,8 +19,8 @@
 // and it is also a perfectly good single-device app.
 
 const Config = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',   // publishable (sb_publishable_...) or anon (eyJ...)
+  SUPABASE_URL: 'https://xewdqdmljyotjjufkwyl.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_T6LCeYLxc04RqGfaWIAtYg_eT34ovf6',
 
   // Pinned on purpose: an unpinned CDN URL can change under the app
   // without warning, and a login that breaks silently is the worst kind.

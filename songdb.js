@@ -125,20 +125,30 @@ const SongDB = (() => {
   // Songs live wherever this copy of the app has somewhere better than
   // this one browser to put them, checked in order:
   //
-  //   1. a signed-in Supabase account (the hosted app), so a songbook
+  //   1. the artifact runtime's private per-viewer store, which exists
+  //      only when the page IS a published Claude artifact. It already
+  //      knows who the viewer is, so that build needs no login at all --
+  //      and it is checked first for exactly that reason: filling in
+  //      config.js must not push the artifact into asking for a password
+  //      it never needed.
+  //   2. a signed-in Supabase account (the hosted site), so a songbook
   //      follows the person between their phone and their laptop;
-  //   2. the artifact runtime's private per-viewer store (published as a
-  //      Claude artifact), which gives the same thing without a login;
-  //   3. nothing -- and IndexedDB keeps them on this device.
+  //   3. neither -- and IndexedDB keeps them on this device.
   //
   // Both remote backends present the same doc().get/set/delete shape, so
   // there is one code path below rather than three.
   async function remoteCollection() {
+    const runtime = await artifactCollection();
+    if (runtime) return runtime;
     if (typeof Auth !== 'undefined' && Auth.available()) {
       await Auth.ready();
       const mine = Auth.songs();
       if (mine) return mine;
     }
+    return null;
+  }
+
+  async function artifactCollection() {
     if (typeof Cloud === 'undefined') return null;
     if (!(await Cloud.online())) return null;
     const path = await Cloud.songsPath();
