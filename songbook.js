@@ -232,7 +232,7 @@
     try {
       setScanStatus(I18N.t('lyLooking'));
       const found = await Lyrics.fetchLines(title, artist);
-      const scoreText = (currentSong.lines || []).map((l) => l.text || '').join('');
+      const scoreText = Lyrics.matchTextFor(currentSong);
       const { breaks, matchRatio } = Lyrics.alignBreaks(scoreText, found.lines);
 
       setScanStatus('');

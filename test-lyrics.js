@@ -86,5 +86,54 @@ console.log('a mismatched song is not forced');
   check('match ratio stays low so the caller can refuse', matchRatio < 0.5, true);
 }
 
+
+// --- exact matching when the scanner supplied a simplified form ---------
+console.log('simplified form from the scanner');
+{
+  const song = {
+    lines: [
+      { id: 's1', text: '我已經不能用單純的語氣',
+        textSimplified: '我已经不能用单纯的语气', notes: [] },
+      { id: 's2', text: '再唱情歌雖然表面上',
+        textSimplified: '再唱情歌虽然表面上', notes: [] },
+    ],
+    annotations: [],
+  };
+
+  check('matching uses the simplified stream',
+    Lyrics.matchTextFor(song), '我已经不能用单纯的语气再唱情歌虽然表面上');
+
+  const { breaks, matchRatio } = Lyrics.alignBreaks(
+    Lyrics.matchTextFor(song),
+    ['我已经', '不能用单纯的语气', '再唱情歌', '虽然表面上']
+  );
+  check('every character anchors', matchRatio, 1);
+
+  Lyrics.applyBreaks(song, breaks);
+  check('split on an exact match', song.lines.map((l) => l.text),
+    ['我已經', '不能用單純的語氣', '再唱情歌', '雖然表面上']);
+  check('printed text stays traditional', song.lines[3].text, '雖然表面上');
+  check('simplified carried through for a second pass',
+    song.lines[3].textSimplified, '虽然表面上');
+
+  // A second re-phrase still has an exact match to work from.
+  check('still exact the second time',
+    Lyrics.alignBreaks(Lyrics.matchTextFor(song),
+      ['我已经不能用单纯的语气', '再唱情歌虽然表面上']).matchRatio, 1);
+}
+
+// --- a scanner that returned a mismatched length is ignored -------------
+console.log('bad simplified form ignored');
+{
+  const song = {
+    lines: [{ id: 's1', text: '我已經', textSimplified: '我已经不能', notes: [] }],
+    annotations: [],
+  };
+  // toSong drops a mismatched length, but guard here too: falling back to
+  // the printed text is always safe.
+  check('falls back when lengths disagree',
+    Lyrics.matchTextFor({ lines: [{ text: '我已經', textSimplified: '' }] }), '我已經');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

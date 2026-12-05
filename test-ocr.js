@@ -302,5 +302,36 @@ console.log('page ordering');
   check('no false claim of reordering', unnumbered.source.reorderedByPageNumber, false);
 }
 
+
+// --- the simplified form the scanner returns ----------------------------
+console.log('simplified form');
+{
+  const base = {
+    notation: 'staff', page_number: 1,
+    key_marking: '1=G', key_degree: 1, key_letter: 'G', key_accidental: '',
+    time_signature: '4/4', tempo_bpm: 0, page_notes: '', overall_confidence: 'high',
+  };
+  const sys = (lyrics, simplified) => ({
+    lyrics, lyrics_simplified: simplified,
+    alignment_confidence: 'high', notes_to_reviewer: '',
+    events: Array.from(lyrics).map((_, i) => ev({
+      lyric_index: i, beats: i === lyrics.length - 1 ? 4 - (lyrics.length - 1) : 1,
+      bar_after: i === lyrics.length - 1 ? '|' : '',
+    })),
+  });
+
+  const ok = OCR.toSong({ ...base, systems: [sys('我已經', '我已经')] }, {});
+  check('printed text stays as scanned', ok.lines[0].text, '我已經');
+  check('simplified kept for matching', ok.lines[0].textSimplified, '我已经');
+
+  // A one-for-one conversion must keep the length; anything else is not
+  // trustworthy as an index-aligned stream.
+  const bad = OCR.toSong({ ...base, systems: [sys('我已經', '我已经不能用')] }, {});
+  check('mismatched length discarded', bad.lines[0].textSimplified, '');
+
+  const already = OCR.toSong({ ...base, systems: [sys('我已经', '我已经')] }, {});
+  check('already-simplified passes through', already.lines[0].textSimplified, '我已经');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -94,10 +94,12 @@ const ScoreOCR = (() => {
   const SYSTEM_SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['lyrics', 'events', 'alignment_confidence', 'notes_to_reviewer'],
+    required: ['lyrics', 'lyrics_simplified', 'events', 'alignment_confidence', 'notes_to_reviewer'],
     properties: {
       lyrics: { type: 'string',
         description: 'the lyric characters printed under this system, in singing order, concatenated with NO spaces and NO punctuation, copied exactly as printed' },
+      lyrics_simplified: { type: 'string',
+        description: 'the same characters converted to simplified Chinese, one for one, in the same order and the SAME LENGTH as "lyrics". If "lyrics" is already simplified, repeat it unchanged. This is used only to match against lyrics databases; the printed form above is what gets displayed.' },
       events: { type: 'array', items: EVENT },
       alignment_confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
       notes_to_reviewer: { type: 'string',
@@ -187,7 +189,12 @@ When unsure:
 - Set that note's "confidence" to "low". Use it freely - a smudged dot, an ambiguous underline count, a digit you are guessing between, an unclear character.
 - If unsure which lyric character a note belongs to, keep your best guess and lower the system's "alignment_confidence".
 - If part of the image is cut off, blurred or at an unreadable angle, say exactly which system and which part in "notes_to_reviewer". Do NOT fill the gap with plausible notes, and do NOT pad a measure with invented notes or rests to make the beats add up.
-- For an unreadable lyric character, write 〇 at its position in "lyrics" and mention it.`;
+- For an unreadable lyric character, write 〇 at its position in "lyrics" and mention it.
+
+Always fill "lyrics_simplified" with the same characters converted to simplified
+Chinese, one for one, keeping the same order and the same length. It is matched
+against lyrics databases, which are usually simplified, while the printed form
+stays what the singer sees.`;
 
   // --- the call ------------------------------------------------------------
 
@@ -281,9 +288,18 @@ When unsure:
         };
       });
 
+      // Kept only for matching against lyrics databases; `text` is what is
+      // displayed. Ignored if the model returned a different length, since
+      // the conversion is one character for one.
+      const simplified = system.lyrics_simplified || '';
+      const textSimplified = Array.from(simplified).length === Array.from(text).length
+        ? simplified
+        : '';
+
       return {
         id: `ln-${index}-${SongDB.generateId()}`,
         text,
+        textSimplified,
         label: '',
         notes,
         alignmentConfidence: system.alignment_confidence || 'medium',

@@ -46,10 +46,21 @@ const Lyrics = (() => {
       .join('');
   }
 
+  // The score's characters in the form used for matching. The scanner
+  // returns a simplified version alongside the printed one, so a
+  // traditional score can be matched against a simplified lyrics database
+  // character for character. Falls back to the printed text for songs
+  // scanned before that existed, or entered by hand.
+  function matchTextFor(song) {
+    const lines = song.lines || [];
+    const hasAll = lines.length && lines.every((l) => l.textSimplified);
+    return lines.map((l) => (hasAll ? l.textSimplified : l.text) || '').join('');
+  }
+
   // Where each published line starts, as an index into the score's own
-  // character stream. Aligns by longest common subsequence: characters that
-  // are written the same in both scripts act as anchors, and the ones that
-  // differ are simply skipped rather than having to match.
+  // character stream. With a simplified form on both sides this is an exact
+  // match; without one it falls back to a longest common subsequence, where
+  // characters written the same in both scripts act as anchors.
   function alignBreaks(scoreText, publishedLines) {
     const score = normalize(scoreText);
     const normalizedLines = publishedLines.map(normalize).filter(Boolean);
@@ -102,18 +113,26 @@ const Lyrics = (() => {
   // happened to divide it into staff systems.
   function flatten(song) {
     let text = '';
+    // The simplified stream is built in step with the printed one, so the
+    // two stay index-for-index aligned through a re-phrase and a second
+    // re-phrase still has something to match on.
+    let simplified = '';
     const notes = [];
     const annotations = [];
 
     (song.lines || []).forEach((line) => {
       const base = text.length;
       const lineText = line.text || '';
+      const lineSimplified = Array.from(line.textSimplified || '');
       // Offsets are tracked against the normalized stream, since that is
       // what the alignment works in.
       const keptIndex = [];
       Array.from(lineText).forEach((ch, i) => {
-        if (!/[\s\p{P}\p{S}]/u.test(ch)) { keptIndex[i] = text.length - base; text += ch; }
-        else keptIndex[i] = null;
+        if (!/[\s\p{P}\p{S}]/u.test(ch)) {
+          keptIndex[i] = text.length - base;
+          text += ch;
+          simplified += lineSimplified[i] || ch;
+        } else keptIndex[i] = null;
       });
 
       const mapOffset = (utf16) => {
@@ -130,7 +149,7 @@ const Lyrics = (() => {
       });
     });
 
-    return { text, notes, annotations };
+    return { text, simplified, notes, annotations };
   }
 
   // Rebuilds song.lines so each one is a sung phrase, carrying notes and
@@ -148,6 +167,7 @@ const Lyrics = (() => {
       const end = unique[i + 1];
       const id = `ln-${i}-${SongDB.generateId()}`;
       const text = flat.text.slice(start, end);
+      const textSimplified = flat.simplified.slice(start, end);
 
       const notes = flat.notes
         .filter((n) => (n.gStart < end && n.gEnd > start) || (n.gStart === n.gEnd && n.gStart >= start && n.gStart < end))
@@ -168,7 +188,7 @@ const Lyrics = (() => {
           });
         });
 
-      lines.push({ id, text, label: '', notes });
+      lines.push({ id, text, textSimplified, label: '', notes });
     }
 
     song.lines = lines;
@@ -176,7 +196,7 @@ const Lyrics = (() => {
     return song;
   }
 
-  return { fetchLines, normalize, alignBreaks, flatten, applyBreaks };
+  return { fetchLines, normalize, matchTextFor, alignBreaks, flatten, applyBreaks };
 })();
 
 if (typeof module !== 'undefined') module.exports = Lyrics;
