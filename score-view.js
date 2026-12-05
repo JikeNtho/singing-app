@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-12-05b';
+  const BUILD = 'score-view 2026-12-05c';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -146,16 +146,28 @@ const ScoreView = (() => {
 
   // --- rendering -----------------------------------------------------------
 
-  // Where a line may wrap. In order of preference: a space printed in the
-  // lyrics (the score's own phrasing), then a barline (the music's own
-  // phrasing). Anywhere else is mid-word and should hold together.
+  // Where a line may wrap: a space printed in the lyrics, or a rest.
+  //
+  // Not at barlines. In 4/4 a barline falls every four beats, so breaking
+  // there chopped sung phrases into measure-sized fragments. A rest is what
+  // actually ends a phrase - it is where the singer breathes.
   function phraseBoundaryBefore(line, notes, index) {
     if (index === 0) return false;
     const previous = notes[index - 1];
     const current = notes[index];
-    const between = (line.text || '').slice(previous.ce, current.cs);
-    if (/\s/.test(between)) return true;
-    return Boolean(previous.bar);
+    if (previous.deg === 0) return true;
+    return /\s/.test((line.text || '').slice(previous.ce, current.cs));
+  }
+
+  // Several notes sung on one character (melisma) share its span. Only the
+  // first should print the character; repeating it reads as though the
+  // lyrics themselves were duplicated.
+  function isMelismaContinuation(notes, index) {
+    if (index === 0) return false;
+    const previous = notes[index - 1];
+    const current = notes[index];
+    if (current.deg === 0) return false;
+    return current.cs === previous.cs && current.ce === previous.ce;
   }
 
   function renderLine(song, line, profile) {
@@ -256,7 +268,9 @@ const ScoreView = (() => {
       lyricCell.className = `sv-lyric zone-${zone || 'unknown'}`;
       if (range) lyricCell.classList.add(`sv-range-${range}`);
       // textContent, never innerHTML: lyrics come from OCR or the user.
-      lyricCell.textContent = note.deg === 0
+      const continuesMelisma = isMelismaContinuation(notes, index);
+      if (continuesMelisma) lyricCell.classList.add('sv-lyric-held');
+      lyricCell.textContent = note.deg === 0 || continuesMelisma
         ? ''
         : (line.text || '').slice(note.cs, note.ce) || '';
 

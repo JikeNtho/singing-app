@@ -838,3 +838,13 @@ textarea {
 .sv-col.sv-has-note .sv-lyric { box-shadow: inset 0 -2px 0 #7dd3fc; }
 
 .sv-text-notes { width: 100%; margin-top: 0.3rem; }
+
+/* A note continuing a melisma: the character is printed once, under the
+   first note, and the held ones show a tie line instead of repeating it. */
+.sv-lyric-held::after {
+  content: '‿';
+  color: #666;
+}
+
+/* Rests end a phrase, so they sit at the edge of a group and need no width. */
+.sv-col .sv-note:only-child { min-width: 1.2rem; }
