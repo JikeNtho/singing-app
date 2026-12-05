@@ -149,6 +149,7 @@
       onAddLine: () => ScoreEdit.addLine(renderCurrent),
       onSplitLine: (line) => ScoreEdit.splitLine(line, renderCurrent),
       onProfileChange: renderCurrent,
+      onRephrase: rephraseFromLyrics,
       onAnnotate: (line, startChar, endChar) =>
         ScoreEdit.openAnnotationSheet(line, startChar, endChar, renderCurrent),
       onRemoveAnnotation: (id) => ScoreEdit.removeAnnotation(id, renderCurrent),
@@ -212,6 +213,52 @@
     const song = await SongDB.putSong(demoSong());
     openSong(song.id);
   });
+
+  // --- re-phrase from published lyrics -------------------------------------
+
+  // A score's lines come from staff systems, which cut across sung phrases.
+  // Published lyrics are already broken where a singer phrases, so they are
+  // a better source for the breaks - but only the breaks: the words shown
+  // stay the ones printed on the score.
+  async function rephraseFromLyrics() {
+    if (!currentSong) return;
+    const title = currentSong.title || '';
+    const artist = currentSong.artist || '';
+    if (!title) {
+      window.alert(I18N.t('lyNeedTitle'));
+      return;
+    }
+
+    try {
+      setScanStatus(I18N.t('lyLooking'));
+      const found = await Lyrics.fetchLines(title, artist);
+      const scoreText = (currentSong.lines || []).map((l) => l.text || '').join('');
+      const { breaks, matchRatio } = Lyrics.alignBreaks(scoreText, found.lines);
+
+      setScanStatus('');
+      if (!breaks.length) {
+        window.alert(I18N.t('lyNoBreaks'));
+        return;
+      }
+
+      // Below this the two texts are probably not the same song, and
+      // rearranging the score on that basis would be worse than leaving it.
+      const percent = Math.round(matchRatio * 100);
+      const message = matchRatio < 0.5
+        ? `${I18N.t('lyWeakMatch')} (${percent}%)`
+        : `${I18N.t('lyConfirm')} (${percent}%, ${breaks.length + 1} ${I18N.t('lyPhrases')})`;
+      if (!window.confirm(message)) return;
+
+      Lyrics.applyBreaks(currentSong, breaks);
+      currentSong.source = { ...(currentSong.source || {}), phrasing: 'published-lyrics' };
+      renderCurrent();
+      await saveNow();
+    } catch (err) {
+      console.error(err);
+      setScanStatus('');
+      window.alert(I18N.t(err.message === 'lyrics-not-found' ? 'lyNotFound' : 'lyLookupFailed'));
+    }
+  }
 
   // --- scanning a 简谱 ------------------------------------------------------
 

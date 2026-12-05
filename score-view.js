@@ -9,7 +9,7 @@
 const ScoreView = (() => {
   // Bumped whenever playback changes, so the diagnostic can prove which
   // copy of this file the browser is actually running (caches lie).
-  const BUILD = 'score-view 2026-12-05c';
+  const BUILD = 'score-view 2026-12-05d';
   const DEFAULT_TEMPO = 72;
   const DEFAULT_NOTE_SECONDS = 0.6;
 
@@ -454,6 +454,15 @@ const ScoreView = (() => {
         if (hooks.onProfileChange) hooks.onProfileChange();
       });
       controls.append(label, select);
+    }
+
+    if (hooks.onRephrase) {
+      const rephrase = document.createElement('button');
+      rephrase.type = 'button';
+      rephrase.textContent = I18N.t('lyRephrase');
+      rephrase.title = I18N.t('lyRephraseHint');
+      rephrase.addEventListener('click', () => hooks.onRephrase());
+      controls.appendChild(rephrase);
     }
 
     const instrumentalCount = (song.lines || []).filter(isInstrumental).length;
