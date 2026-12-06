@@ -432,5 +432,24 @@ console.log('simplified form');
   check('and it flags nothing else', lazyM.needsReview, 0);
 }
 
+// --- the prompt covers the hard page shapes ------------------------------
+//
+// A gap here is invisible: the model answers confidently and the cost is
+// only discovered by comparing against the page. The piano case was exactly
+// that -- the prompt said "the row of numbers is the melody", written for
+// 简谱, and said nothing about which of a grand staff's two staves to read.
+
+{
+  console.log('prompt coverage');
+  const P = OCR.SYSTEM_PROMPT;
+  check('mentions a two-staff piano arrangement', /two staves joined by a brace/i.test(P), true);
+  check('says to take the upper staff only', /ONLY the vocal melody/.test(P), true);
+  check('says to ignore the bass staff', /NOTHING from the lower \(bass\) staff/.test(P), true);
+  check('says to take the top notehead of a chord', /TOP notehead only/.test(P), true);
+  check('says to keep a lyric-less system rather than drop it', /Do not drop it and do not renumber/.test(P), true);
+  check('still covers plain staff notation', /one sharp = 1=G/.test(P), true);
+  check('still covers 简谱 octave dots', /Dots ABOVE a number raise it an octave/.test(P), true);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

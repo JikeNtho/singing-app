@@ -206,6 +206,25 @@ wanted here - do NOT return an empty events list because the page is not 简谱.
   whole note 4, an eighth 0.5, a sixteenth 0.25. Rests are degree 0.
 - Say in "notes_to_reviewer" which key you assumed, so it can be checked.
 
+IF THE STAFF PAGE IS A PIANO ARRANGEMENT (two staves joined by a brace, a
+treble staff above a bass staff):
+
+This is the common case for a published 钢琴谱, and getting it wrong is the
+main way a transcription goes bad. What is wanted is the SUNG LINE ONLY.
+
+- Transcribe ONLY the vocal melody: the top voice of the UPPER staff - the
+  notes the lyric characters sit under. That single line is the whole output.
+- Transcribe NOTHING from the lower (bass) staff. It is the left hand.
+- Where the upper staff has a chord (several noteheads on one stem), take the
+  TOP notehead only and ignore the rest: those are accompaniment, not melody.
+- Do not merge the two staves, do not interleave them, and do not transcribe
+  the same bar twice.
+- A system with no lyrics is an intro or interlude. Still give it its own
+  entry, in order, with "lyrics": "" and its melody from the upper staff's top
+  voice, every note "lyric_index": -1. Do not drop it and do not renumber.
+- Say in "page_notes" that the page is a piano arrangement and that you took
+  the upper staff's top voice.
+
 IF THE PAGE IS 简谱, follow the conventions below.
 
 简谱 conventions you must follow:
