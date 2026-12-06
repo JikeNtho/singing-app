@@ -212,7 +212,14 @@ stays what the singer sees.`;
     if (status === 429) return 'ocrErr429';
     if (status === 400 && /workspace/i.test(message)) return 'ocrErrWorkspace';
     if (status === 400 && /image|media|size/i.test(message)) return 'ocrErrImage';
-    if (/Failed to fetch|NetworkError|network/i.test(message)) return 'ocrErrNetwork';
+    // Every browser words a failed fetch differently, and the wording is all
+    // we get -- there is no error code. Safari says "Load failed", Chrome
+    // "Failed to fetch", Firefox "NetworkError". Missing Safari's is why a
+    // phone reported only a generic failure.
+    if (/Load failed|Failed to fetch|NetworkError|network error|connection (was )?lost|cancelled|timed out/i.test(message)) {
+      return 'ocrErrNetwork';
+    }
+    if (/importing a module|module script|dynamically imported module/i.test(message)) return 'ocrErrSdk';
     return null;
   }
 
@@ -271,7 +278,16 @@ stays what the singer sees.`;
     const image = await prepareImage(file);
 
     report('loading');
-    const { default: Anthropic } = await import(SDK_URL);
+    let Anthropic;
+    try {
+      ({ default: Anthropic } = await import(SDK_URL));
+    } catch (err) {
+      // Distinguishable on purpose: fetching the SDK and calling the API
+      // fail with the same browser message, and they need different fixes.
+      const wrapped = new Error('sdk-load-failed');
+      wrapped.cause = err;
+      throw wrapped;
+    }
     const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
 
     const content = [
@@ -479,9 +495,94 @@ stays what the singer sees.`;
       + `This is page ${pageNumber}. If it has no key marking of its own, use the one above.`;
   }
 
+  // Walks the scan path one step at a time and says where it breaks. Built
+  // because a phone reported only "Load failed" -- which is how Safari words
+  // every failed request, so on its own it does not say whether the CDN, the
+  // network, the key or the image upload was the problem.
+  //
+  // Steps 1-3 cost nothing: token counting is free. Step 4 sends a 16x16
+  // image and caps the reply at a few tokens, so a run costs a fraction of
+  // a cent and proves the part a photo actually exercises.
+  async function diagnose(onUpdate) {
+    const lines = [];
+    const log = (line) => { lines.push(line); if (onUpdate) onUpdate(lines.join('\n')); };
+    const since = (t) => `${Date.now() - t}ms`;
+
+    log(`where: ${typeof location !== 'undefined' ? location.origin : '?'}`);
+    log(`model: ${MODEL}`);
+
+    const key = getKey();
+    if (!key) {
+      log('1. api key ...... MISSING - paste one above, scanning needs it');
+      return lines.join('\n');
+    }
+    log(`1. api key ...... present (${key.slice(0, 11)}..., ${key.length} chars)`);
+
+    let Anthropic;
+    let t = Date.now();
+    try {
+      ({ default: Anthropic } = await import(SDK_URL));
+      log(`2. sdk download . ok (${since(t)})`);
+    } catch (err) {
+      log(`2. sdk download . FAILED ${err.name}: ${err.message}`);
+      log(`   from ${SDK_URL}`);
+      log('   the page could not fetch the Anthropic SDK. A blocker, a');
+      log('   restricted network or Lockdown Mode would do this.');
+      return lines.join('\n');
+    }
+
+    const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
+
+    t = Date.now();
+    try {
+      const counted = await client.messages.countTokens({
+        model: MODEL, messages: [{ role: 'user', content: 'hi' }],
+      });
+      log(`3. api reachable  ok (${counted.input_tokens} tokens, ${since(t)})`);
+    } catch (err) {
+      log(`3. api reachable  FAILED ${err.name}: ${err.message}`);
+      if (err.status) log(`   http status ${err.status}`);
+      log(describeError(err) === 'ocrErrNetwork'
+        ? '   the request never reached the API: network, or something blocking it.'
+        : '   the API answered and refused. The status above says why.');
+      return lines.join('\n');
+    }
+
+    t = Date.now();
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(4, 4, 8, 8);
+      const base64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+      const reply = await client.messages.create({
+        model: MODEL, max_tokens: 16,
+        messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+          { type: 'text', text: 'Reply with the single word: ok' },
+        ] }],
+      });
+      const text = (reply.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+      log(`4. image upload . ok (${since(t)}, replied ${JSON.stringify(text.slice(0, 20))})`);
+      log('');
+      log('All four steps passed, so scanning should work. If a photo still');
+      log('fails, it is about that photo - size or format - not the setup.');
+    } catch (err) {
+      log(`4. image upload . FAILED ${err.name}: ${err.message}`);
+      if (err.status) log(`   http status ${err.status}`);
+      log('   steps 1-3 passed, so the key and the network are fine and it is');
+      log('   sending the image that breaks.');
+    }
+    return lines.join('\n');
+  }
+
   return {
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
-    prepareImage, scanImage, toSong, validate, describeError,
+    prepareImage, scanImage, toSong, validate, describeError, diagnose,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
 })();

@@ -155,6 +155,14 @@ console.log('error messages');
   check('workspace required', OCR.describeError(e(400, 'anthropic-workspace-id required')), 'ocrErrWorkspace');
   check('bad image', OCR.describeError(e(400, 'image exceeds maximum size')), 'ocrErrImage');
   check('offline', OCR.describeError(new Error('Failed to fetch')), 'ocrErrNetwork');
+  // Safari's wording. A phone reported only a generic failure because this
+  // one was missing, so every browser's phrasing is pinned here.
+  check('offline on Safari', OCR.describeError(new Error('Load failed')), 'ocrErrNetwork');
+  check('offline on Firefox', OCR.describeError(new Error('NetworkError when attempting to fetch resource.')), 'ocrErrNetwork');
+  check('connection dropped', OCR.describeError(new Error('The network connection was lost.')), 'ocrErrNetwork');
+  check('request cancelled', OCR.describeError(new TypeError('cancelled')), 'ocrErrNetwork');
+  check('sdk could not load', OCR.describeError(new Error('Importing a module script failed.')), 'ocrErrSdk');
+  check('a real refusal is not a network error', OCR.describeError(new Error('refused')), null);
   check('unknown passes through', OCR.describeError(new Error('weird')), null);
 }
 

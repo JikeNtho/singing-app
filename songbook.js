@@ -383,6 +383,7 @@
       console.error(err);
       const key = ScoreOCR.describeError(err) || {
         'no-api-key': 'sbApiKeyMissing',
+        'sdk-load-failed': 'ocrErrSdk',
         'image-decode-failed': 'ocrErrImage',
         refused: 'ocrErrRefused',
         'no-output': 'ocrErrNoOutput',
@@ -392,6 +393,28 @@
       scanBtn.disabled = false;
     }
   });
+
+  // --- scanning diagnostic -------------------------------------------------
+  //
+  // A failed request reads the same in every browser ("Load failed" on
+  // Safari), so the message alone cannot say which step broke. This walks
+  // them in order and names the one that does.
+
+  const diagnoseBtn = document.getElementById('sb-scan-diagnose');
+  const diagnosisBox = document.getElementById('sb-scan-diagnosis');
+  if (diagnoseBtn && diagnosisBox) {
+    diagnoseBtn.addEventListener('click', async () => {
+      diagnoseBtn.disabled = true;
+      diagnosisBox.textContent = I18N.t('sbScanDiagnoseRunning');
+      try {
+        await ScoreOCR.diagnose((text) => { diagnosisBox.textContent = text; });
+      } catch (err) {
+        diagnosisBox.textContent = `the test itself broke: ${err && err.message}`;
+      } finally {
+        diagnoseBtn.disabled = false;
+      }
+    });
+  }
 
   // --- audio diagnostic ----------------------------------------------------
 
