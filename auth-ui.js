@@ -10,9 +10,9 @@ const AuthUI = (() => {
   let box, signedOut, signedIn, who, status, email, password, inSignIn, inSignUp, outBtn;
   let busy = false;
 
-  function say(key, isError) {
+  function say(key, isError, vars) {
     if (!status) return;
-    status.textContent = key ? I18N.t(key) : '';
+    status.textContent = key ? I18N.t(key, vars) : '';
     status.classList.toggle('error', Boolean(isError));
   }
 
@@ -30,6 +30,18 @@ const AuthUI = (() => {
     try {
       if (window.SongbookTab && window.SongbookTab.reload) await window.SongbookTab.reload();
     } catch (err) { /* the list redraws on the next visit anyway */ }
+  }
+
+  // Songs saved on this device before there was an account to save them to
+  // go up now -- otherwise signing in would look like losing them. Says so
+  // when it moved any, and stays quiet when there was nothing to move.
+  async function carryLocalSongsUp() {
+    const user = Auth.user();
+    if (!user) return;
+    try {
+      const report = await SongDB.syncLocalToRemote(user.id);
+      if (report && report.uploaded) say('authUploaded', false, { n: report.uploaded });
+    } catch (err) { /* the account's own songs are unaffected */ }
   }
 
   function setBusy(on) {
@@ -50,6 +62,7 @@ const AuthUI = (() => {
     if (result.needsConfirmation) { say('authCheckMail'); render(); return; }
     say('');
     render();
+    await carryLocalSongsUp();
     await refreshSongs();
   }
 
@@ -91,7 +104,9 @@ const AuthUI = (() => {
     Auth.onChange(() => { render(); });
     Auth.ready().then(async (user) => {
       render();
-      if (user) await refreshSongs();
+      if (!user) return;
+      await carryLocalSongsUp();
+      await refreshSongs();
     });
   }
 

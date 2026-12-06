@@ -275,6 +275,67 @@ const SongDB = (() => {
     await tx('meta', 'readwrite', (s) => { s.meta.put({ key, value }); });
   }
 
+  // --- carrying this device's songs up to an account ----------------------
+  //
+  // Before signing in, songs live in IndexedDB on this device. Signing in
+  // changes which store listSongs() reads, so without this a songbook built
+  // up on the phone would appear to VANISH the moment its owner first logs
+  // in -- the rows are still there, just no longer the ones being read.
+  //
+  // Upload, never download, and never delete: the local copy is left as it
+  // was, and a song whose id the account already holds is skipped rather
+  // than overwritten, since the account is where edits have been going.
+  //
+  // What stops a song being sent up twice is a record of which ids this
+  // DEVICE has already handed over -- not a "done" flag per account. Two
+  // things turn on that choice:
+  //   - a friend who signs into their own account on this phone must not
+  //     receive a copy of these songs;
+  //   - a song deleted from the account must not reappear at the next
+  //     sign-in, which would look like the delete button not working;
+  // while a song made while signed OUT still goes up next time, which a
+  // one-shot flag would have blocked.
+  //
+  // Not handled on purpose: signing out, editing a song that has already
+  // gone up, and signing back in. The account's copy wins, because that is
+  // the one every other device has been reading.
+  const CARRIED_KEY = 'carriedUpSongIds';
+
+  async function syncLocalToRemote(accountId) {
+    const report = { uploaded: 0, kept: 0, errors: [] };
+    if (!accountId) return { ...report, reason: 'no-account' };
+
+    const remote = await remoteCollection();
+    if (!remote) return { ...report, reason: 'no-account' };
+
+    const local = await tx('songs', 'readonly', (s) => box(s.songs.getAll()));
+    if (!local || !local.length) return { ...report, reason: 'nothing-local' };
+
+    const carried = new Set(await getMeta(CARRIED_KEY) || []);
+    const snap = await remote.get();
+    const taken = new Set();
+    snap.docs.forEach((doc) => taken.add(doc.id));
+
+    for (const raw of local) {
+      if (!raw || !raw.id) continue;
+      if (carried.has(raw.id) || taken.has(raw.id)) { report.kept++; continue; }
+      try {
+        const song = migrateSong({ ...raw });
+        const updatedAt = song.updatedAt || new Date().toISOString();
+        await remote.doc(song.id).set({ song: { ...song, updatedAt }, updatedAt });
+        carried.add(song.id);
+        report.uploaded++;
+      } catch (err) {
+        report.errors.push(String(err && err.message ? err.message : err));
+      }
+    }
+
+    // Written after the loop, but holding only the ids that actually went
+    // up -- so a failure part-way through is retried, not written off.
+    if (report.uploaded) await setMeta(CARRIED_KEY, [...carried]);
+    return report;
+  }
+
   // --- export / import: the only way to move a songbook between devices ---
 
   async function exportAll() {
@@ -322,7 +383,7 @@ const SongDB = (() => {
   return {
     open, newSong, putSong, getSong, listSongs, deleteSong, remoteCollection,
     putImage, listImages, getImageBlob,
-    getMeta, setMeta, exportAll, importAll,
+    getMeta, setMeta, exportAll, importAll, syncLocalToRemote,
     generateId, summarize, SCHEMA_VERSION,
   };
 })();

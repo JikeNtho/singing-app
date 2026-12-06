@@ -216,6 +216,7 @@ const I18N = (() => {
       authErrUnconfirmed: 'Open the link in your email first, then sign in.',
       authErrNetwork: 'No connection. Check your network and try again.',
       authErrGeneric: 'That did not work. Please try again.',
+      authUploaded: 'Added the {n} song(s) already on this device to your account.',
       meSettings: 'Settings',
       meLanguage: 'Language',
       meBackup: 'Backup / move to another device',
@@ -484,6 +485,7 @@ const I18N = (() => {
       authErrUnconfirmed: '请先打开邮件里的链接，然后登录。',
       authErrNetwork: '连不上网络，请检查后重试。',
       authErrGeneric: '操作失败，请重试。',
+      authUploaded: '已把这台设备上原有的 {n} 首歌传到你的账号里。',
       meSettings: '设置',
       meLanguage: '语言',
       meBackup: '备份 / 换设备',
@@ -547,9 +549,17 @@ const I18N = (() => {
     return localStorage.getItem(STORAGE_KEY) || (navigator.language.startsWith('zh') ? 'zh' : 'en');
   }
 
-  function t(key) {
+  // `vars` fills {name} placeholders, so a sentence with a count in it
+  // can be written as one phrase per language rather than glued together
+  // from fragments -- word order differs between the two.
+  function t(key, vars) {
     const lang = getLang();
-    return (translations[lang] && translations[lang][key]) || translations.en[key] || key;
+    const text = (translations[lang] && translations[lang][key])
+      || translations.en[key] || key;
+    if (!vars) return text;
+    return text.replace(/\{(\w+)\}/g, (whole, name) => (
+      Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole
+    ));
   }
 
   function applyStaticTranslations() {
