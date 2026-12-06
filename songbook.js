@@ -228,6 +228,67 @@
     await openSong(song.id);
   });
 
+  // --- MusicXML -----------------------------------------------------------
+
+  function isMusicXmlFile(file) {
+    return /\.(musicxml|mxl)$/i.test(file.name || '')
+      || (/\.xml$/i.test(file.name || '') && !PdfPages.isPdf(file));
+  }
+
+  const XML_ERRORS = {
+    'musicxml-not-a-score': 'ocrErrXmlNotScore',
+    'musicxml-timewise': 'ocrErrXmlTimewise',
+    'musicxml-no-parts': 'ocrErrXmlNoParts',
+    'musicxml-no-measures': 'ocrErrXmlNoParts',
+    'mxl-no-score': 'ocrErrMxlNoScore',
+    'mxl-unsupported-compression': 'ocrErrMxlCompression',
+    'mxl-cannot-decompress': 'ocrErrMxlCompression',
+  };
+
+  async function importMusicXml(file, someIgnored) {
+    setScanStatus(I18N.t('sbXmlImporting'));
+    let data;
+    try {
+      data = await MusicXml.parseFile(file);
+    } catch (err) {
+      const key = XML_ERRORS[err.message]
+        || (/^xml-/.test(err.message) ? 'ocrErrXmlBroken' : null);
+      setScanStatus(I18N.t(key || 'ocrErrGeneric') + (key ? '' : ` (${err.message})`));
+      return;
+    }
+
+    const answers = await Dialog.form(I18N.t('sbXmlTitle'), [
+      { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: data.suggestedTitle || '' },
+      { name: 'artist', label: I18N.t('sbNewArtistPrompt'), value: data.suggestedArtist || '' },
+    ], { body: I18N.t('sbXmlBody') });
+    if (!answers) { setScanStatus(''); return; }
+
+    const song = ScoreOCR.validate(ScoreOCR.toSong(data, {
+      title: answers.title.trim() || I18N.t('sbUntitled'),
+      artist: answers.artist.trim(),
+    }));
+    // Nothing was recognised, so recording it as a scan would make a
+    // transcription look reviewed when it was never guessed at.
+    song.source = {
+      type: 'musicxml',
+      importedFrom: file.name || 'MusicXML',
+      importedAt: new Date().toISOString(),
+      notation: 'staff',
+      pages: 1,
+      pageNotes: data.page_notes || '',
+    };
+
+    const saved = await SongDB.putSong(song);
+    const notes = song.lines.reduce((n, l) => n + l.notes.length, 0);
+    const extra = [
+      someIgnored ? I18N.t('sbXmlIgnoredRest') : '',
+      data.lyricCount ? '' : I18N.t('sbXmlNoLyrics'),
+    ].filter(Boolean).join(' ');
+    setScanStatus(`${I18N.t('sbPasteDone')} ${song.lines.length} ${I18N.t('sbPasteLines')} · ${notes} ${I18N.t('sbPasteNotes')}${extra ? ' — ' + extra : ''}`);
+    editMode = true;
+    await openSong(saved.id);
+  }
+
   // Importing a 简谱 that is already text. No photograph, no model, no
   // key, no money - and no transcription errors, because nothing is being
   // read off an image. Where a song exists in this form it beats scanning
@@ -393,6 +454,18 @@
 
     let awake = null;
     try {
+      // One upload button, routed by what was actually chosen - and routed
+      // BEFORE anything is asked, because a MusicXML file already carries
+      // its own title and composer, and asking for them first would mean
+      // asking twice. It needs no model either: reading it is arithmetic
+      // rather than recognition, so it is free, instant, and cannot misread
+      // anything.
+      const xmlFiles = files.filter(isMusicXmlFile);
+      if (xmlFiles.length) {
+        await importMusicXml(xmlFiles[0], xmlFiles.length < files.length || xmlFiles.length > 1);
+        return;
+      }
+
       const naming = await Dialog.form(I18N.t('sbScan'), [
         { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: '' },
         { name: 'artist', label: I18N.t('sbNewArtistPrompt'), value: '' },
@@ -402,6 +475,7 @@
 
       // One request per page: a failure costs one page rather than the whole
       // score, and each page gets the model's full attention and pixel budget.
+
       // A PDF becomes one image per page first, so everything below deals
       // only with images. A rendered page also beats a photograph of the
       // same music: no shake, no shadow, no page curl.

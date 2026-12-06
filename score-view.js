@@ -533,7 +533,7 @@ const ScoreView = (() => {
     const source = song.source || {};
     // An import gets the same report: it carries the same counts, and the
     // "which lines need checking" summary is the point of it either way.
-    if (source.type !== 'ocr' && source.type !== 'jianpu-text') return;
+    if (!['ocr', 'jianpu-text', 'musicxml'].includes(source.type)) return;
 
     const lineNotes = (song.lines || [])
       .map((l, i) => (l.reviewNote ? `${I18N.t('svLine')} ${i + 1}: ${l.reviewNote}` : ''))
