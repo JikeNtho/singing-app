@@ -454,8 +454,16 @@ console.log('simplified form');
   console.log('prompt coverage');
   const P = OCR.SYSTEM_PROMPT;
   check('mentions a two-staff piano arrangement', /two staves joined by a brace/i.test(P), true);
-  check('says to take the upper staff only', /ONLY the vocal melody/.test(P), true);
-  check('says to ignore the bass staff', /NOTHING from the lower \(bass\) staff/.test(P), true);
+  // A published 歌谱 often puts a separate labelled voice staff above the
+  // piano pair - three staves, not two. The first version of this rule said
+  // only "the upper staff", which is right there by luck rather than by
+  // saying why, so the rule is now about which staff carries the lyrics.
+  check('mentions a separate voice staff above a piano pair', /Three staves/.test(P), true);
+  check('names what such a staff is labelled', /分谱/.test(P), true);
+  check('the rule is the staff the lyrics sit under', /whose notes the lyric characters sit under/.test(P), true);
+  check('says to take that staff only', /Transcribe ONLY that staff/.test(P), true);
+  check('says plainly that only the sung line is wanted', /SUNG LINE ONLY/.test(P), true);
+  check('says to ignore every other staff', /NOTHING from any other staff/.test(P), true);
   check('says to take the top notehead of a chord', /TOP notehead only/.test(P), true);
   check('says to keep a lyric-less system rather than drop it', /Do not drop it and do not renumber/.test(P), true);
   check('still covers plain staff notation', /one sharp = 1=G/.test(P), true);

@@ -230,15 +230,25 @@ wanted here - do NOT return an empty events list because the page is not 简谱.
   whole note 4, an eighth 0.5, a sixteenth 0.25. Rests are degree 0.
 - Say in "notes_to_reviewer" which key you assumed, so it can be checked.
 
-IF THE STAFF PAGE IS A PIANO ARRANGEMENT (two staves joined by a brace, a
-treble staff above a bass staff):
+IF A SYSTEM HAS MORE THAN ONE STAFF:
 
-This is the common case for a published 钢琴谱, and getting it wrong is the
-main way a transcription goes bad. What is wanted is the SUNG LINE ONLY.
+This is the common case for a published 钢琴谱 or 歌谱, and getting it wrong is
+the main way a transcription goes bad. What is wanted is the SUNG LINE ONLY.
 
-- Transcribe ONLY the vocal melody: the top voice of the UPPER staff - the
-  notes the lyric characters sit under. That single line is the whole output.
-- Transcribe NOTHING from the lower (bass) staff. It is the left hand.
+First decide WHICH STAFF IS THE VOICE. The rule is the same whatever the
+layout: it is the staff whose notes the lyric characters sit under. Common
+layouts:
+- Two staves joined by a brace, treble over bass: a piano arrangement. The
+  voice is the TOP staff; its top voice is the melody.
+- Three staves: a single voice staff (often labelled 分谱, 歌声, Voice or
+  the singer's name) ABOVE a braced piano pair. Read the labelled voice
+  staff and ignore both piano staves entirely.
+- A system where only one staff has lyrics under it: that is the one.
+
+Then:
+- Transcribe ONLY that staff. That single line is the whole output.
+- Transcribe NOTHING from any other staff, labelled or not. The piano is
+  accompaniment even where it doubles the tune.
 - Where the upper staff has a chord (several noteheads on one stem), take the
   TOP notehead only and ignore the rest: those are accompaniment, not melody.
 - Do not merge the two staves, do not interleave them, and do not transcribe
@@ -246,8 +256,7 @@ main way a transcription goes bad. What is wanted is the SUNG LINE ONLY.
 - A system with no lyrics is an intro or interlude. Still give it its own
   entry, in order, with "lyrics": "" and its melody from the upper staff's top
   voice, every note "lyric_index": -1. Do not drop it and do not renumber.
-- Say in "page_notes" that the page is a piano arrangement and that you took
-  the upper staff's top voice.
+- Say in "page_notes" how many staves each system had and which one you read.
 
 IF THE PAGE IS 简谱, follow the conventions below.
 
