@@ -1148,3 +1148,26 @@ select, input[type="text"], input[type="password"], textarea {
   overflow-wrap: anywhere;
 }
 #auth-status:empty { display: none; }
+
+/* Model comparison: one card per model, readable on a phone. */
+.compare-out { margin-top: 0.6rem; }
+.compare-card {
+  background: var(--ios-card);
+  border-radius: var(--ios-radius);
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.6rem;
+}
+.compare-head {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+.compare-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  font-size: 0.85rem;
+  padding: 0.15rem 0;
+  border-top: 1px solid var(--ios-sep);
+}
+.compare-row span:first-child { color: var(--ios-label-2); }
+.compare-row span:last-child { font-variant-numeric: tabular-nums; text-align: right; }

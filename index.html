@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Singing Assistant 唱歌辅助</title>
-  <link rel="stylesheet" href="style.css?v=20261205j">
+  <link rel="stylesheet" href="style.css?v=20261205k">
 </head>
 <body>
   <!-- Anything that throws during startup surfaces here. A script that dies
@@ -207,6 +207,11 @@
         <p class="hint small" data-i18n="sbScanModelHint">Opus reads the most accurately; the cheaper ones cost less per page. Scan one page you have already checked with each, and compare how many lines come back needing review.</p>
         <button id="sb-scan-diagnose" data-i18n="sbScanDiagnose">Test scanning connection</button>
         <pre id="sb-scan-diagnosis" class="audio-report"></pre>
+
+        <button id="sb-compare" data-i18n="sbCompareModels">Compare the models on one page</button>
+        <input type="file" id="sb-compare-input" accept="image/*" hidden>
+        <p class="hint small" data-i18n="sbCompareHint">Pick a page you have already checked. It is sent to all three models and the results are compared. Costs about 15 cents in total.</p>
+        <div id="sb-compare-out" class="compare-out"></div>
       </details>
 
     <details class="audio-check">
@@ -251,27 +256,27 @@
       });
     }());
   </script>
-  <script src="dialog.js?v=20261205j"></script>
-  <script src="config.js?v=20261205j"></script>
-  <script src="cloud.js?v=20261205j"></script>
-  <script src="auth.js?v=20261205j"></script>
-  <script src="i18n.js?v=20261205j"></script>
+  <script src="dialog.js?v=20261205k"></script>
+  <script src="config.js?v=20261205k"></script>
+  <script src="cloud.js?v=20261205k"></script>
+  <script src="auth.js?v=20261205k"></script>
+  <script src="i18n.js?v=20261205k"></script>
   <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
        migration needs the voice-type presets and note/frequency conversion. -->
-  <script src="voice-defaults.js?v=20261205j"></script>
-  <script src="pitch.js?v=20261205j"></script>
-  <script src="profiles.js?v=20261205j"></script>
-  <script src="live-pitch.js?v=20261205j"></script>
-  <script src="voice-profile.js?v=20261205j"></script>
-  <script src="jianpu.js?v=20261205j"></script>
-  <script src="songdb.js?v=20261205j"></script>
-  <script src="annotations.js?v=20261205j"></script>
-  <script src="lyrics.js?v=20261205j"></script>
-  <script src="score-view.js?v=20261205j"></script>
-  <script src="score-edit.js?v=20261205j"></script>
-  <script src="score-ocr.js?v=20261205j"></script>
-  <script src="songbook.js?v=20261205j"></script>
-  <script src="auth-ui.js?v=20261205j"></script>
+  <script src="voice-defaults.js?v=20261205k"></script>
+  <script src="pitch.js?v=20261205k"></script>
+  <script src="profiles.js?v=20261205k"></script>
+  <script src="live-pitch.js?v=20261205k"></script>
+  <script src="voice-profile.js?v=20261205k"></script>
+  <script src="jianpu.js?v=20261205k"></script>
+  <script src="songdb.js?v=20261205k"></script>
+  <script src="annotations.js?v=20261205k"></script>
+  <script src="lyrics.js?v=20261205k"></script>
+  <script src="score-view.js?v=20261205k"></script>
+  <script src="score-edit.js?v=20261205k"></script>
+  <script src="score-ocr.js?v=20261205k"></script>
+  <script src="songbook.js?v=20261205k"></script>
+  <script src="auth-ui.js?v=20261205k"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');

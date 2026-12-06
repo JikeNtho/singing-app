@@ -28,9 +28,9 @@ const ScoreOCR = (() => {
   // `fallbacks` is per-model on purpose: Claude Haiku 5.5 has no server-side
   // refusal fallback, and sending the parameter anyway is an error.
   const MODELS = [
-    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', fallbacks: true },
-    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', fallbacks: true },
-    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', fallbacks: false },
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', fallbacks: true, inPrice: 4, outPrice: 20 },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', fallbacks: true, inPrice: 2, outPrice: 10 },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', fallbacks: false, inPrice: 0.10, outPrice: 0.50 },
   ];
 
   function getModel() {
@@ -338,7 +338,15 @@ stays what the singer sees.`;
     // Streamed because a dense page with a large max_tokens can otherwise hit
     // an HTTP timeout. Thinking is omitted: it is always on for this model,
     // and configuring it explicitly is rejected.
-    const spec = modelSpec();
+    const { data, usage, ms } = await transcribe(client, content, modelSpec());
+    return { data, image, usage, ms };
+  }
+
+  // One page, one model. Split out of scanImage so the same page can be sent
+  // to several models on identical pixels -- comparing models on differently
+  // resized images would measure the resizing, not the models.
+  async function transcribe(client, content, spec) {
+    const started = Date.now();
     const request = {
       model: spec.id,
       max_tokens: 32000,
@@ -350,14 +358,16 @@ stays what the singer sees.`;
       request.betas = ['server-side-fallback-2026-07-01'];
       request.fallbacks = 'default';
     }
-    const stream = client.beta.messages.stream(request);
-
-    const message = await stream.finalMessage();
+    const message = await client.beta.messages.stream(request).finalMessage();
     if (message.stop_reason === 'refusal') throw new Error('refused');
 
     const textBlock = (message.content || []).find((b) => b.type === 'text');
     if (!textBlock) throw new Error('no-output');
-    return { data: JSON.parse(textBlock.text), image };
+    return {
+      data: JSON.parse(textBlock.text),
+      usage: message.usage || {},
+      ms: Date.now() - started,
+    };
   }
 
   // --- response -> song ----------------------------------------------------
@@ -537,6 +547,96 @@ stays what the singer sees.`;
       + `This is page ${pageNumber}. If it has no key marking of its own, use the one above.`;
   }
 
+  // Sends ONE page to every model and reports what each made of it, so the
+  // question "is the cheap one good enough for my scores?" is answered by
+  // measurement rather than by my opinion of the task.
+  //
+  // The metrics are the app's own: validate() already flags a note whose
+  // measure does not add up, a note out of singable range, notes that went
+  // backwards, and a lyric character no note covers. Those are objective and
+  // need no answer key. Where the models disagree about the key signature or
+  // the note count, that is worth a look at the page itself.
+  //
+  // Every model sees the same prepared image, so this measures the models
+  // and not the resizing.
+  async function compareModels(file, onUpdate) {
+    const key = getKey();
+    if (!key) throw new Error('no-api-key');
+
+    const image = await prepareImage(file);
+    let Anthropic;
+    try {
+      ({ default: Anthropic } = await import(SDK_URL));
+    } catch (err) {
+      const wrapped = new Error('sdk-load-failed');
+      wrapped.cause = err;
+      throw wrapped;
+    }
+    const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
+    const content = [
+      { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } },
+      { type: 'text', text: 'Transcribe this page of 简谱 into the required JSON.' },
+    ];
+
+    const rows = [];
+    for (const spec of MODELS) {
+      const row = { model: spec.id, label: spec.label, state: 'running' };
+      rows.push(row);
+      if (onUpdate) onUpdate(rows.slice());
+      try {
+        const { data, usage, ms } = await transcribe(client, content, spec);
+        const song = validate(toSong(data, { title: 'comparison', artist: '' }));
+        Object.assign(row, { state: 'done', ms }, measure(song, data, usage, spec));
+      } catch (err) {
+        row.state = 'failed';
+        row.error = `${err.name}: ${err.message}`;
+        row.errorKey = describeError(err);
+      }
+      if (onUpdate) onUpdate(rows.slice());
+    }
+    return rows;
+  }
+
+  // Turns one transcription into the numbers worth comparing.
+  function measure(song, data, usage, spec) {
+    const lines = song.lines || [];
+    const notes = lines.reduce((n, line) => n + (line.notes || []).length, 0);
+    const lyricChars = lines.reduce((n, line) => n + Array.from(line.text || '').length, 0);
+
+    let uncovered = 0;
+    const warns = { measure: 0, range: 0, 'out-of-order': 0 };
+    let lowConf = 0;
+    lines.forEach((line) => {
+      const covered = new Set();
+      (line.notes || []).forEach((note) => {
+        for (let i = note.cs; i < note.ce; i++) covered.add(i);
+        if (note.conf === 'low') lowConf++;
+        (note.warn || []).forEach((w) => { if (w in warns) warns[w]++; });
+      });
+      Array.from(line.text || '').forEach((_, i) => { if (!covered.has(i)) uncovered++; });
+    });
+
+    const inTokens = (usage.input_tokens || 0) + (usage.cache_read_input_tokens || 0);
+    const outTokens = usage.output_tokens || 0;
+    return {
+      key: song.keyWritten ? song.keyWritten.raw : '(none)',
+      timeSig: song.timeSig ? `${song.timeSig.num}/${song.timeSig.den}` : '?',
+      notation: data.notation || 'unclear',
+      lines: lines.length,
+      notes,
+      lyricChars,
+      uncovered,
+      needsReview: lines.filter((l) => l.needsReview).length,
+      lowConf,
+      badMeasures: warns.measure,
+      outOfRange: warns.range,
+      outOfOrder: warns['out-of-order'],
+      inTokens,
+      outTokens,
+      cents: ((inTokens * spec.inPrice + outTokens * spec.outPrice) / 1e6) * 100,
+    };
+  }
+
   // Walks the scan path one step at a time and says where it breaks. Built
   // because a phone reported only "Load failed" -- which is how Safari words
   // every failed request, so on its own it does not say whether the CDN, the
@@ -625,7 +725,7 @@ stays what the singer sees.`;
   return {
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError, diagnose,
-    getModel, setModel, modelSpec, MODELS,
+    getModel, setModel, modelSpec, MODELS, compareModels, measure,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
 })();

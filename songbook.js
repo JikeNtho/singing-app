@@ -428,6 +428,91 @@
     });
   }
 
+  // --- model comparison ----------------------------------------------------
+
+  const compareBtn = document.getElementById('sb-compare');
+  const compareInput = document.getElementById('sb-compare-input');
+  const compareOut = document.getElementById('sb-compare-out');
+
+  function renderComparison(rows) {
+    compareOut.textContent = '';
+    const fields = [
+      ['sbCompareKey', (r) => `${r.key} · ${r.timeSig} · ${r.notation}`],
+      ['sbCompareLines', (r) => String(r.lines)],
+      ['sbCompareNotes', (r) => String(r.notes)],
+      ['sbCompareUncovered', (r) => `${r.uncovered} / ${r.lyricChars}`],
+      ['sbCompareNeedsReview', (r) => `${r.needsReview} / ${r.lines}`],
+      ['sbCompareBadMeasures', (r) => String(r.badMeasures)],
+      ['sbCompareLowConf', (r) => String(r.lowConf)],
+      ['sbCompareCost', (r) => `${r.cents.toFixed(2)}c  (${r.inTokens} in / ${r.outTokens} out)`],
+      ['sbCompareTime', (r) => `${(r.ms / 1000).toFixed(1)}s`],
+    ];
+
+    rows.forEach((row) => {
+      const card = document.createElement('div');
+      card.className = 'compare-card';
+
+      const head = document.createElement('div');
+      head.className = 'compare-head';
+      head.textContent = row.label;
+      card.appendChild(head);
+
+      if (row.state === 'running') {
+        const p = document.createElement('p');
+        p.className = 'hint small';
+        p.textContent = I18N.t('sbCompareRunning');
+        card.appendChild(p);
+      } else if (row.state === 'failed') {
+        const p = document.createElement('p');
+        p.className = 'error';
+        p.textContent = (row.errorKey ? I18N.t(row.errorKey) + ' — ' : '') + row.error;
+        card.appendChild(p);
+      } else {
+        fields.forEach(([key, value]) => {
+          const line = document.createElement('div');
+          line.className = 'compare-row';
+          const label = document.createElement('span');
+          label.textContent = I18N.t(key);
+          const val = document.createElement('span');
+          val.textContent = value(row);
+          line.append(label, val);
+          card.appendChild(line);
+        });
+      }
+      compareOut.appendChild(card);
+    });
+
+    if (rows.length && rows.every((r) => r.state !== 'running')) {
+      const note = document.createElement('p');
+      note.className = 'hint small';
+      note.textContent = I18N.t('sbCompareVerdict');
+      compareOut.appendChild(note);
+    }
+  }
+
+  if (compareBtn && compareInput && compareOut) {
+    compareBtn.addEventListener('click', () => compareInput.click());
+    compareInput.addEventListener('change', async () => {
+      const file = compareInput.files && compareInput.files[0];
+      compareInput.value = '';
+      if (!file) return;
+      compareBtn.disabled = true;
+      compareOut.textContent = I18N.t('sbCompareRunning');
+      try {
+        await ScoreOCR.compareModels(file, renderComparison);
+      } catch (err) {
+        const key = ScoreOCR.describeError(err) || {
+          'no-api-key': 'sbApiKeyMissing',
+          'sdk-load-failed': 'ocrErrSdk',
+          'image-decode-failed': 'ocrErrImage',
+        }[err.message];
+        compareOut.textContent = I18N.t(key || 'ocrErrGeneric') + (key ? '' : ` (${err.message})`);
+      } finally {
+        compareBtn.disabled = false;
+      }
+    });
+  }
+
   // --- audio diagnostic ----------------------------------------------------
 
   const audioTestBtn = document.getElementById('sb-audio-test');

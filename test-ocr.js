@@ -373,5 +373,64 @@ console.log('simplified form');
   check('back to Opus', OCR.getModel(), 'claude-opus-5-5');
 }
 
+// --- the numbers a model comparison is judged on -------------------------
+//
+// These decide which model the user picks, so they are pinned. The subtle
+// one is `uncovered`: a lyric character no note points at. A model that
+// quietly skips notes flags nothing else, so this is what catches it.
+
+{
+  console.log('comparison metrics');
+  const song = {
+    keyWritten: { raw: '1=G' },
+    timeSig: { num: 4, den: 4 },
+    lines: [
+      {
+        text: '我已经',
+        needsReview: true,
+        notes: [
+          { cs: 0, ce: 1, conf: 'ok', warn: [] },
+          { cs: 1, ce: 2, conf: 'low', warn: ['measure'] },
+        ],
+      },
+      { text: '不能', needsReview: false, notes: [{ cs: 0, ce: 2, conf: 'ok', warn: ['range'] }] },
+    ],
+  };
+  const m = OCR.measure(
+    song,
+    { notation: 'jianpu' },
+    { input_tokens: 1000, output_tokens: 500 },
+    { inPrice: 4, outPrice: 20 }
+  );
+
+  check('key carried through', m.key, '1=G');
+  check('time signature', m.timeSig, '4/4');
+  check('lines counted', m.lines, 2);
+  check('notes counted', m.notes, 3);
+  check('lyric characters counted', m.lyricChars, 5);
+  check('a character with no note is caught', m.uncovered, 1);
+  check('lines needing review', m.needsReview, 1);
+  check('low-confidence notes', m.lowConf, 1);
+  check('measures that do not add up', m.badMeasures, 1);
+  check('notes out of range', m.outOfRange, 1);
+  check('tokens in', m.inTokens, 1000);
+  check('tokens out', m.outTokens, 500);
+  check('cost in cents', Number(m.cents.toFixed(3)), 1.4);
+
+  // Cached input still cost the request something, so it counts.
+  const cached = OCR.measure(song, {}, { input_tokens: 10, cache_read_input_tokens: 990, output_tokens: 500 },
+    { inPrice: 4, outPrice: 20 });
+  check('cached input is counted too', cached.inTokens, 1000);
+
+  // A model that skipped half the page: fewer notes, more uncovered.
+  const lazy = {
+    keyWritten: { raw: '1=G' }, timeSig: { num: 4, den: 4 },
+    lines: [{ text: '我已经', needsReview: false, notes: [{ cs: 0, ce: 1, conf: 'ok', warn: [] }] }],
+  };
+  const lazyM = OCR.measure(lazy, {}, {}, { inPrice: 1, outPrice: 1 });
+  check('skipping shows up as uncovered characters', lazyM.uncovered, 2);
+  check('and it flags nothing else', lazyM.needsReview, 0);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
