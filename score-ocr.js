@@ -50,6 +50,30 @@ const ScoreOCR = (() => {
     return MODELS.find((m) => m.id === (id || getModel())) || MODELS[0];
   }
 
+  // How hard the model works before answering. This is the other half of
+  // what a scan costs, and most of what it costs in TIME -- which matters
+  // on a phone, where a long request is the one the screen lock kills.
+  //
+  // medium is the default because it is also the model's own default on
+  // Claude Opus 5.5, and because at high a page took 143 seconds and 18,000
+  // output tokens. Whether high buys enough accuracy to be worth that is a
+  // question the comparison answers with numbers, so it is left switchable.
+  const EFFORT_STORAGE = 'singingAssistant.scanEffort';
+  const EFFORTS = ['low', 'medium', 'high'];
+
+  function getEffort() {
+    try {
+      const saved = localStorage.getItem(EFFORT_STORAGE);
+      if (EFFORTS.includes(saved)) return saved;
+    } catch (err) { /* fall through */ }
+    return 'medium';
+  }
+
+  function setEffort(value) {
+    if (!EFFORTS.includes(value)) return;
+    try { localStorage.setItem(EFFORT_STORAGE, value); } catch (err) { /* ignore */ }
+  }
+
   // Claude Opus 5.5's high-resolution tier tops out here; anything larger is
   // downscaled server-side anyway, so sending more just costs upload time.
   const MAX_EDGE = 2576;
@@ -371,7 +395,7 @@ stays what the singer sees.`;
       max_tokens: 32000,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content }],
-      output_config: { format: { type: 'json_schema', schema: SCORE_SCHEMA }, effort: 'high' },
+      output_config: { format: { type: 'json_schema', schema: SCORE_SCHEMA }, effort: getEffort() },
     };
     if (spec.fallbacks) {
       request.betas = ['server-side-fallback-2026-07-01'];
@@ -456,6 +480,7 @@ stays what the singer sees.`;
       source: {
         type: 'ocr',
         model: getModel(),
+        effort: getEffort(),
         extractedAt: new Date().toISOString(),
         pageNotes: data.page_notes || '',
         overallConfidence: data.overall_confidence || 'medium',
@@ -709,6 +734,7 @@ stays what the singer sees.`;
       badMeasures: warns.measure,
       outOfRange: warns.range,
       outOfOrder: warns['out-of-order'],
+      effort: getEffort(),
       inTokens,
       outTokens,
       cents: ((inTokens * spec.inPrice + outTokens * spec.outPrice) / 1e6) * 100,
@@ -827,6 +853,7 @@ stays what the singer sees.`;
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError, diagnose,
     getModel, setModel, modelSpec, MODELS, compareModels, measure, keepAwake,
+    getEffort, setEffort, EFFORTS,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
 })();

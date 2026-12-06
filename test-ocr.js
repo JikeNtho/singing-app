@@ -371,6 +371,17 @@ console.log('simplified form');
   check('a bogus choice is ignored', OCR.getModel(), 'claude-haiku-5-5');
   OCR.setModel('claude-opus-5-5');
   check('back to Opus', OCR.getModel(), 'claude-opus-5-5');
+
+  // Effort is the other half of a scan's cost, and most of its duration -
+  // which on a phone decides whether a screen lock kills the request.
+  check('defaults to medium', OCR.getEffort(), 'medium');
+  check('three levels offered', OCR.EFFORTS, ['low', 'medium', 'high']);
+  OCR.setEffort('high');
+  check('a level sticks', OCR.getEffort(), 'high');
+  OCR.setEffort('ludicrous');
+  check('a bogus level is ignored', OCR.getEffort(), 'high');
+  OCR.setEffort('medium');
+  check('back to medium', OCR.getEffort(), 'medium');
 }
 
 // --- the numbers a model comparison is judged on -------------------------

@@ -427,6 +427,18 @@
     modelSelect.addEventListener('change', () => { ScoreOCR.setModel(modelSelect.value); });
   }
 
+  const effortSelect = document.getElementById('sb-scan-effort');
+  if (effortSelect) {
+    ScoreOCR.EFFORTS.forEach((level) => {
+      const option = document.createElement('option');
+      option.value = level;
+      option.textContent = I18N.t('sbEffort_' + level);
+      effortSelect.appendChild(option);
+    });
+    effortSelect.value = ScoreOCR.getEffort();
+    effortSelect.addEventListener('change', () => { ScoreOCR.setEffort(effortSelect.value); });
+  }
+
   const diagnoseBtn = document.getElementById('sb-scan-diagnose');
   const diagnosisBox = document.getElementById('sb-scan-diagnosis');
   if (diagnoseBtn && diagnosisBox) {
@@ -467,6 +479,7 @@
     compareOut.textContent = '';
     const fields = [
       ['sbCompareKey', (r) => `${r.key} · ${r.timeSig} · ${r.notation}`],
+      ['sbCompareEffort', (r) => r.effort || '?'],
       ['sbCompareLines', (r) => String(r.lines)],
       ['sbCompareNotes', (r) => String(r.notes)],
       ['sbCompareUncovered', (r) => `${r.uncovered} / ${r.lyricChars}`],

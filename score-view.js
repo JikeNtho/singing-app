@@ -560,7 +560,7 @@ const ScoreView = (() => {
     if (source.notation && source.notation !== 'jianpu') {
       add(`${I18N.t('svNotationLabel')} ${I18N.t('svNotation_' + source.notation)}`);
     }
-    if (source.model) add(`${I18N.t('svScannedBy')} ${source.model}`);
+    if (source.model) add(`${I18N.t('svScannedBy')} ${source.model}${source.effort ? ' · ' + source.effort : ''}`);
     if (source.pages > 1) {
       add(`${source.pages} ${I18N.t('svPagesMerged')}`
         + (source.reorderedByPageNumber ? ` · ${I18N.t('svPagesReordered')}` : ''));
