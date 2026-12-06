@@ -547,6 +547,54 @@ stays what the singer sees.`;
       + `This is page ${pageNumber}. If it has no key marking of its own, use the one above.`;
   }
 
+  // Holds the screen on for the length of a scan, and remembers if it went
+  // away anyway.
+  //
+  // A page of this score takes Claude a minute or more to read. When an
+  // iPhone locks its screen, Safari suspends the tab and the request in
+  // flight simply dies -- which surfaces as the same "Load failed" as a
+  // network problem, with nothing to tell them apart. So: ask for a wake
+  // lock, and separately record whether the page was ever hidden, because
+  // the lock is not available everywhere (iOS before 16.4) and the user can
+  // still switch apps or press the side button.
+  function keepAwake() {
+    let sentinel = null;
+    let wentHidden = false;
+
+    async function acquire() {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.wakeLock) {
+          sentinel = await navigator.wakeLock.request('screen');
+        }
+      } catch (err) {
+        sentinel = null;        // refused or unavailable; the scan still runs
+      }
+    }
+
+    function onVisibility() {
+      if (document.hidden) { wentHidden = true; return; }
+      // A wake lock is dropped whenever the page hides, so take it again.
+      acquire();
+    }
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    acquire();
+
+    return {
+      supported: typeof navigator !== 'undefined' && Boolean(navigator.wakeLock),
+      wasHidden: () => wentHidden,
+      async release() {
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', onVisibility);
+        }
+        try { if (sentinel) await sentinel.release(); } catch (err) { /* already gone */ }
+        sentinel = null;
+      },
+    };
+  }
+
   // Sends ONE page to every model and reports what each made of it, so the
   // question "is the cheap one good enough for my scores?" is answered by
   // measurement rather than by my opinion of the task.
@@ -579,20 +627,31 @@ stays what the singer sees.`;
     ];
 
     const rows = [];
-    for (const spec of MODELS) {
-      const row = { model: spec.id, label: spec.label, state: 'running' };
-      rows.push(row);
-      if (onUpdate) onUpdate(rows.slice());
-      try {
-        const { data, usage, ms } = await transcribe(client, content, spec);
-        const song = validate(toSong(data, { title: 'comparison', artist: '' }));
-        Object.assign(row, { state: 'done', ms }, measure(song, data, usage, spec));
-      } catch (err) {
-        row.state = 'failed';
-        row.error = `${err.name}: ${err.message}`;
-        row.errorKey = describeError(err);
+    const awake = keepAwake();
+    try {
+      for (const spec of MODELS) {
+        const row = { model: spec.id, label: spec.label, state: 'running' };
+        rows.push(row);
+        if (onUpdate) onUpdate(rows.slice());
+        const hiddenBefore = awake.wasHidden();
+        try {
+          const { data, usage, ms } = await transcribe(client, content, spec);
+          const song = validate(toSong(data, { title: 'comparison', artist: '' }));
+          Object.assign(row, { state: 'done', ms }, measure(song, data, usage, spec));
+        } catch (err) {
+          row.state = 'failed';
+          row.error = `${err.name}: ${err.message}`;
+          row.errorKey = describeError(err);
+          // The screen going off during THIS model's turn explains the
+          // failure, and is a different fix from a network problem.
+          if (row.errorKey === 'ocrErrNetwork' && awake.wasHidden() && !hiddenBefore) {
+            row.errorKey = 'ocrErrScreenOff';
+          }
+        }
+        if (onUpdate) onUpdate(rows.slice());
       }
-      if (onUpdate) onUpdate(rows.slice());
+    } finally {
+      await awake.release();
     }
     return rows;
   }
@@ -748,7 +807,7 @@ stays what the singer sees.`;
   return {
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError, diagnose,
-    getModel, setModel, modelSpec, MODELS, compareModels, measure,
+    getModel, setModel, modelSpec, MODELS, compareModels, measure, keepAwake,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
 })();

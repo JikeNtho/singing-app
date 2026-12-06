@@ -332,6 +332,7 @@
     const stages = { preparing: 'sbScanPreparing', loading: 'sbScanLoading', reading: 'sbScanReading' };
     scanBtn.disabled = true;
 
+    let awake = null;
     try {
       const naming = await Dialog.form(I18N.t('sbScan'), [
         { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: '' },
@@ -345,6 +346,11 @@
       const results = [];
       let carryForward = '';
       let sawSmallImage = false;
+
+      // A page takes Claude a minute or more. If the phone locks its screen
+      // the tab is suspended and the request dies, so hold the screen for
+      // the whole scan, not per page.
+      awake = ScoreOCR.keepAwake();
 
       for (let i = 0; i < files.length; i++) {
         const pageLabel = files.length > 1
@@ -381,13 +387,16 @@
       await openSong(saved.id);
     } catch (err) {
       console.error(err);
-      const key = ScoreOCR.describeError(err) || {
+      let key = ScoreOCR.describeError(err) || {
         'no-api-key': 'sbApiKeyMissing',
         'sdk-load-failed': 'ocrErrSdk',
         'image-decode-failed': 'ocrErrImage',
         refused: 'ocrErrRefused',
         'no-output': 'ocrErrNoOutput',
       }[err.message];
+      // The screen having gone off during the scan explains a dropped
+      // request, and the fix is different from a network problem's.
+      if (key === 'ocrErrNetwork' && awake && awake.wasHidden()) key = 'ocrErrScreenOff';
       setScanStatus(I18N.t(key || 'ocrErrGeneric') + (key ? '' : ` (${err.message})`));
       if (key === 'ocrErrNetwork' || key === 'ocrErrSdk') {
         // Into the status line's container, not the <p> itself: a <pre>
@@ -395,6 +404,7 @@
         await explainNetworkFailure(scanStatus.parentNode || document.body);
       }
     } finally {
+      if (awake) await awake.release();
       scanBtn.disabled = false;
     }
   });
