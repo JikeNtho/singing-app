@@ -120,15 +120,16 @@ const Dialog = (() => {
 
   // Several values in one dialog, so adding a song is one step rather
   // than three dialogs in a row.
-  function form(title, specs) {
+  function form(title, specs, { body } = {}) {
     return new Promise((resolve) => {
       const inputs = specs.map((spec) => {
         const wrap = document.createElement('label');
         wrap.className = 'dlg-field';
         const label = document.createElement('span');
         label.textContent = spec.label;
-        const input = document.createElement('input');
-        input.type = 'text';
+        const input = document.createElement(spec.multiline ? 'textarea' : 'input');
+        if (spec.multiline) input.rows = spec.rows || 6;
+        else input.type = 'text';
         input.className = 'dlg-input';
         input.value = spec.value == null ? '' : String(spec.value);
         if (spec.placeholder) input.placeholder = spec.placeholder;
@@ -138,7 +139,7 @@ const Dialog = (() => {
 
       const cancel = button(I18N.t('dlgCancel'));
       const ok = button(I18N.t('dlgOk'), 'primary');
-      build({ title, fields: inputs.map((i) => i.wrap), actions: [cancel, ok] });
+      build({ title, body, fields: inputs.map((i) => i.wrap), actions: [cancel, ok] });
 
       const done = (v) => close(v, resolve);
       escapeHandler = () => done(null);

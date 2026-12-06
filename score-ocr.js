@@ -483,6 +483,10 @@ stays what the singer sees.`;
       title: title || '',
       artist: artist || '',
       keyWritten: key,
+      // A source that names the tonic's own octave (jianpu.space writes
+      // "Bb3") can sit a register below this app's reference octave. Carried
+      // through, or the song plays back an octave high.
+      octaveShift: Number.isFinite(data.octave_shift) ? data.octave_shift : 0,
       timeSig,
       tempo: data.tempo_bpm > 0 ? data.tempo_bpm : 0,
       lines,
@@ -511,19 +515,32 @@ stays what the singer sees.`;
   function validate(song) {
     const perMeasure = song.timeSig ? song.timeSig.num : 4;
 
+    // A measure runs across a line break whenever a line ends without a bar
+    // mark - printed scores break lines where they fit, not where the music
+    // does. Resetting the running measure at each line therefore reported
+    // the two halves as two short measures, and flagged a correct score.
+    let measure = [];
+
     song.lines.forEach((line) => {
       const covered = new Set();
-      let measure = [];
+      let lastSung = null;
 
-      line.notes.forEach((note, index) => {
+      line.notes.forEach((note) => {
         for (let i = note.cs; i < note.ce; i++) covered.add(i);
 
-        const midi = Jianpu.noteToMidi(note, song.keyWritten, 0, 0);
+        const midi = Jianpu.noteToMidi(note, song.keyWritten, song.octaveShift || 0, 0);
         if (midi != null && (midi < 36 || midi > 96)) {
           note.warn = [...new Set([...note.warn, 'range'])];
         }
-        if (index > 0 && note.cs < line.notes[index - 1].cs) {
-          note.warn = [...new Set([...note.warn, 'out-of-order'])];
+        // Only notes that CARRY a lyric can be out of order. One that does
+        // not (a rest, or an instrumental passage) is parked at character 0,
+        // so comparing it against its neighbour flagged every rest that
+        // followed a sung syllable.
+        if (note.ce > note.cs) {
+          if (lastSung != null && note.cs < lastSung) {
+            note.warn = [...new Set([...note.warn, 'out-of-order'])];
+          }
+          lastSung = note.cs;
         }
 
         measure.push(note);
@@ -716,15 +733,26 @@ stays what the singer sees.`;
     const lyricChars = lines.reduce((n, line) => n + Array.from(line.text || '').length, 0);
 
     let uncovered = 0;
-    const warns = { measure: 0, range: 0, 'out-of-order': 0 };
+    const warns = { range: 0, 'out-of-order': 0 };
     let lowConf = 0;
+    // Counted as measures, not as the notes inside them: validate() marks
+    // every note of a measure that does not add up, so counting notes
+    // reports a 4-note bar as four problems.
+    let badMeasures = 0;
     lines.forEach((line) => {
       const covered = new Set();
+      let measureBad = false;
       (line.notes || []).forEach((note) => {
         for (let i = note.cs; i < note.ce; i++) covered.add(i);
         if (note.conf === 'low') lowConf++;
         (note.warn || []).forEach((w) => { if (w in warns) warns[w]++; });
+        if ((note.warn || []).includes('measure')) measureBad = true;
+        if (note.bar) {
+          if (measureBad) badMeasures++;
+          measureBad = false;
+        }
       });
+      if (measureBad) badMeasures++;
       Array.from(line.text || '').forEach((_, i) => { if (!covered.has(i)) uncovered++; });
     });
 
@@ -740,7 +768,7 @@ stays what the singer sees.`;
       uncovered,
       needsReview: lines.filter((l) => l.needsReview).length,
       lowConf,
-      badMeasures: warns.measure,
+      badMeasures,
       outOfRange: warns.range,
       outOfOrder: warns['out-of-order'],
       effort: getEffort(),

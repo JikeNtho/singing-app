@@ -228,6 +228,64 @@
     await openSong(song.id);
   });
 
+  // Importing a 简谱 that is already text. No photograph, no model, no
+  // key, no money - and no transcription errors, because nothing is being
+  // read off an image. Where a song exists in this form it beats scanning
+  // on every axis, which is why the button sits beside "new song" rather
+  // than buried in settings.
+  const pasteBtn = document.getElementById('sb-paste-jianpu');
+  if (pasteBtn) {
+    pasteBtn.addEventListener('click', async () => {
+      const answers = await Dialog.form(I18N.t('sbPasteTitle'), [
+        { name: 'title', label: I18N.t('sbNewTitlePrompt'), value: '' },
+        { name: 'artist', label: I18N.t('sbNewArtistPrompt'), value: '' },
+        { name: 'text', label: I18N.t('sbPasteJianpu'), value: '', multiline: true, rows: 8,
+          placeholder: '/key(C)' },
+      ], { body: I18N.t('sbPasteBody') });
+      if (!answers) return;
+
+      const text = answers.text || '';
+      if (!text.trim()) { await Dialog.alert(I18N.t('sbPasteEmpty')); return; }
+      if (!JianpuText.looksLikeJianpuText(text)) {
+        await Dialog.alert(I18N.t('sbPasteNotRecognised'));
+        return;
+      }
+
+      let data;
+      try {
+        data = JianpuText.parse(text);
+      } catch (err) {
+        await Dialog.alert(I18N.t({
+          'empty-text': 'sbPasteEmpty',
+          'no-notes': 'sbPasteNoNotes',
+        }[err.message] || 'sbPasteFailed'));
+        return;
+      }
+
+      const song = ScoreOCR.validate(ScoreOCR.toSong(data, {
+        title: answers.title.trim() || I18N.t('sbUntitled'),
+        artist: answers.artist.trim(),
+      }));
+      // Not an OCR record: nothing was recognised, so saying so would make
+      // a transcription look reviewed when it was never guessed at.
+      song.source = {
+        type: 'jianpu-text',
+        importedFrom: 'jianpu.space',
+        importedAt: new Date().toISOString(),
+        notation: 'jianpu',
+        pages: 1,
+        pageNotes: data.page_notes || '',
+        raw: text,
+      };
+
+      const saved = await SongDB.putSong(song);
+      const notes = song.lines.reduce((n, l) => n + l.notes.length, 0);
+      setScanStatus(`${I18N.t('sbPasteDone')} ${song.lines.length} ${I18N.t('sbPasteLines')} · ${notes} ${I18N.t('sbPasteNotes')}`);
+      editMode = true;
+      await openSong(saved.id);
+    });
+  }
+
   demoBtn.addEventListener('click', async () => {
     const song = await SongDB.putSong(demoSong());
     openSong(song.id);

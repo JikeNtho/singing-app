@@ -531,7 +531,9 @@ const ScoreView = (() => {
   // once in a dialog - it is the only record of what it could not encode.
   function renderScanReport(song, container) {
     const source = song.source || {};
-    if (source.type !== 'ocr') return;
+    // An import gets the same report: it carries the same counts, and the
+    // "which lines need checking" summary is the point of it either way.
+    if (source.type !== 'ocr' && source.type !== 'jianpu-text') return;
 
     const lineNotes = (song.lines || [])
       .map((l, i) => (l.reviewNote ? `${I18N.t('svLine')} ${i + 1}: ${l.reviewNote}` : ''))
@@ -560,6 +562,7 @@ const ScoreView = (() => {
     if (source.notation && source.notation !== 'jianpu') {
       add(`${I18N.t('svNotationLabel')} ${I18N.t('svNotation_' + source.notation)}`);
     }
+    if (source.importedFrom) add(`${I18N.t('svImportedFrom')} ${source.importedFrom}`);
     if (source.model) add(`${I18N.t('svScannedBy')} ${source.model}${source.effort ? ' · ' + source.effort : ''}`);
     if (source.pages > 1) {
       add(`${source.pages} ${I18N.t('svPagesMerged')}`
