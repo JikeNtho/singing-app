@@ -341,5 +341,37 @@ console.log('simplified form');
   check('already-simplified passes through', already.lines[0].textSimplified, '我已经');
 }
 
+// --- which model reads the score -----------------------------------------
+//
+// The choice is the user's, so the default must not drift, and the one
+// per-model difference that would break a scan is pinned: Claude Haiku 5.5
+// has no server-side refusal fallback, and sending that parameter is an
+// error.
+
+{
+  // The module keeps the choice in localStorage, which node does not have.
+  const store = new Map();
+  global.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+
+  console.log('model choice');
+  check('defaults to Opus', OCR.getModel(), 'claude-opus-5-5');
+  check('three choices offered', OCR.MODELS.length, 3);
+  check('choices are distinct', new Set(OCR.MODELS.map((m) => m.id)).size, 3);
+  check('opus sends refusal fallbacks', OCR.modelSpec('claude-opus-5-5').fallbacks, true);
+  check('sonnet sends refusal fallbacks', OCR.modelSpec('claude-sonnet-5-5').fallbacks, true);
+  check('haiku does NOT send them', OCR.modelSpec('claude-haiku-5-5').fallbacks, false);
+
+  OCR.setModel('claude-haiku-5-5');
+  check('a choice sticks', OCR.getModel(), 'claude-haiku-5-5');
+  OCR.setModel('claude-not-a-real-model');
+  check('a bogus choice is ignored', OCR.getModel(), 'claude-haiku-5-5');
+  OCR.setModel('claude-opus-5-5');
+  check('back to Opus', OCR.getModel(), 'claude-opus-5-5');
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

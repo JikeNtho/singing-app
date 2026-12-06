@@ -400,6 +400,18 @@
   // Safari), so the message alone cannot say which step broke. This walks
   // them in order and names the one that does.
 
+  const modelSelect = document.getElementById('sb-scan-model');
+  if (modelSelect) {
+    ScoreOCR.MODELS.forEach((spec) => {
+      const option = document.createElement('option');
+      option.value = spec.id;
+      option.textContent = spec.label;
+      modelSelect.appendChild(option);
+    });
+    modelSelect.value = ScoreOCR.getModel();
+    modelSelect.addEventListener('change', () => { ScoreOCR.setModel(modelSelect.value); });
+  }
+
   const diagnoseBtn = document.getElementById('sb-scan-diagnose');
   const diagnosisBox = document.getElementById('sb-scan-diagnosis');
   if (diagnoseBtn && diagnosisBox) {

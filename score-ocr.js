@@ -11,6 +11,44 @@ const ScoreOCR = (() => {
   const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.14.0';
   const MODEL = 'claude-opus-5-5';
   const KEY_STORAGE = 'singingAssistant.apiKey';
+  const MODEL_STORAGE = 'singingAssistant.scanModel';
+
+  // Which model reads the score is the user's call, not the app's, so it is
+  // offered rather than decided. Opus stays the default: reading a 简谱 is a
+  // dense-document task plus arithmetic (key signature to scale degree) plus
+  // pairing every note with its lyric character, which is where the more
+  // capable model earns its price. The cheaper ones are here because the only
+  // honest way to know whether they are good enough for THESE scores is to
+  // run the same page through them and compare.
+  //
+  // Every one of these is on the high-resolution image tier (Claude 4.7 and
+  // later), so the choice changes the per-token price and nothing about the
+  // image's token count.
+  //
+  // `fallbacks` is per-model on purpose: Claude Haiku 5.5 has no server-side
+  // refusal fallback, and sending the parameter anyway is an error.
+  const MODELS = [
+    { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', fallbacks: true },
+    { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', fallbacks: true },
+    { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', fallbacks: false },
+  ];
+
+  function getModel() {
+    try {
+      const saved = localStorage.getItem(MODEL_STORAGE);
+      if (saved && MODELS.some((m) => m.id === saved)) return saved;
+    } catch (err) { /* fall through to the default */ }
+    return MODEL;
+  }
+
+  function setModel(id) {
+    if (!MODELS.some((m) => m.id === id)) return;
+    try { localStorage.setItem(MODEL_STORAGE, id); } catch (err) { /* ignore */ }
+  }
+
+  function modelSpec(id) {
+    return MODELS.find((m) => m.id === (id || getModel())) || MODELS[0];
+  }
 
   // Claude Opus 5.5's high-resolution tier tops out here; anything larger is
   // downscaled server-side anyway, so sending more just costs upload time.
@@ -300,15 +338,19 @@ stays what the singer sees.`;
     // Streamed because a dense page with a large max_tokens can otherwise hit
     // an HTTP timeout. Thinking is omitted: it is always on for this model,
     // and configuring it explicitly is rejected.
-    const stream = client.beta.messages.stream({
-      model: MODEL,
+    const spec = modelSpec();
+    const request = {
+      model: spec.id,
       max_tokens: 32000,
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content }],
       output_config: { format: { type: 'json_schema', schema: SCORE_SCHEMA }, effort: 'high' },
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-    });
+    };
+    if (spec.fallbacks) {
+      request.betas = ['server-side-fallback-2026-07-01'];
+      request.fallbacks = 'default';
+    }
+    const stream = client.beta.messages.stream(request);
 
     const message = await stream.finalMessage();
     if (message.stop_reason === 'refusal') throw new Error('refused');
@@ -384,7 +426,7 @@ stays what the singer sees.`;
       lines,
       source: {
         type: 'ocr',
-        model: MODEL,
+        model: getModel(),
         extractedAt: new Date().toISOString(),
         pageNotes: data.page_notes || '',
         overallConfidence: data.overall_confidence || 'medium',
@@ -509,7 +551,7 @@ stays what the singer sees.`;
     const since = (t) => `${Date.now() - t}ms`;
 
     log(`where: ${typeof location !== 'undefined' ? location.origin : '?'}`);
-    log(`model: ${MODEL}`);
+    log(`model: ${getModel()}`);
 
     const key = getKey();
     if (!key) {
@@ -536,7 +578,7 @@ stays what the singer sees.`;
     t = Date.now();
     try {
       const counted = await client.messages.countTokens({
-        model: MODEL, messages: [{ role: 'user', content: 'hi' }],
+        model: getModel(), messages: [{ role: 'user', content: 'hi' }],
       });
       log(`3. api reachable  ok (${counted.input_tokens} tokens, ${since(t)})`);
     } catch (err) {
@@ -560,7 +602,7 @@ stays what the singer sees.`;
       ctx.fillRect(4, 4, 8, 8);
       const base64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
       const reply = await client.messages.create({
-        model: MODEL, max_tokens: 16,
+        model: getModel(), max_tokens: 16,
         messages: [{ role: 'user', content: [
           { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
           { type: 'text', text: 'Reply with the single word: ok' },
@@ -583,6 +625,7 @@ stays what the singer sees.`;
   return {
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError, diagnose,
+    getModel, setModel, modelSpec, MODELS,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };
 })();
