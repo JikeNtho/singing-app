@@ -673,6 +673,29 @@ stays what the singer sees.`;
       return lines.join('\n');
     }
 
+    // Step 2 proved a cross-origin request works in general, since the SDK
+    // itself came from a CDN. This asks the plainest possible question of
+    // the API's own host: if the SDK can be fetched but this cannot, the
+    // problem is specific to api.anthropic.com from this network, not to
+    // the app, the key or the image.
+    t = Date.now();
+    try {
+      const probe = await fetch('https://api.anthropic.com/v1/models?limit=1', {
+        headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01',
+                   'anthropic-dangerous-direct-browser-access': 'true' },
+      });
+      log(`3. api host ..... reachable (http ${probe.status}, ${since(t)})`);
+      if (probe.status === 401) log('   the host answered, but rejected the key.');
+    } catch (err) {
+      log(`3. api host ..... FAILED ${err.name}: ${err.message}`);
+      log('   the SDK downloaded fine in step 2, so this browser can make');
+      log('   cross-origin requests - but it cannot reach api.anthropic.com.');
+      log('   Likely: a blocker or VPN, a network that filters it, iCloud');
+      log('   Private Relay, or Lockdown Mode. Try mobile data instead of');
+      log('   wifi: if it works there, the wifi network is the cause.');
+      return lines.join('\n');
+    }
+
     const client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
 
     t = Date.now();
@@ -680,9 +703,9 @@ stays what the singer sees.`;
       const counted = await client.messages.countTokens({
         model: getModel(), messages: [{ role: 'user', content: 'hi' }],
       });
-      log(`3. api reachable  ok (${counted.input_tokens} tokens, ${since(t)})`);
+      log(`4. sdk request .. ok (${counted.input_tokens} tokens, ${since(t)})`);
     } catch (err) {
-      log(`3. api reachable  FAILED ${err.name}: ${err.message}`);
+      log(`4. sdk request .. FAILED ${err.name}: ${err.message}`);
       if (err.status) log(`   http status ${err.status}`);
       log(describeError(err) === 'ocrErrNetwork'
         ? '   the request never reached the API: network, or something blocking it.'
@@ -709,14 +732,14 @@ stays what the singer sees.`;
         ] }],
       });
       const text = (reply.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
-      log(`4. image upload . ok (${since(t)}, replied ${JSON.stringify(text.slice(0, 20))})`);
+      log(`5. image upload . ok (${since(t)}, replied ${JSON.stringify(text.slice(0, 20))})`);
       log('');
-      log('All four steps passed, so scanning should work. If a photo still');
+      log('All five steps passed, so scanning should work. If a photo still');
       log('fails, it is about that photo - size or format - not the setup.');
     } catch (err) {
-      log(`4. image upload . FAILED ${err.name}: ${err.message}`);
+      log(`5. image upload . FAILED ${err.name}: ${err.message}`);
       if (err.status) log(`   http status ${err.status}`);
-      log('   steps 1-3 passed, so the key and the network are fine and it is');
+      log('   steps 1-4 passed, so the key and the network are fine and it is');
       log('   sending the image that breaks.');
     }
     return lines.join('\n');

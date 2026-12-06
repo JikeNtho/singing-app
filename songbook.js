@@ -389,6 +389,11 @@
         'no-output': 'ocrErrNoOutput',
       }[err.message];
       setScanStatus(I18N.t(key || 'ocrErrGeneric') + (key ? '' : ` (${err.message})`));
+      if (key === 'ocrErrNetwork' || key === 'ocrErrSdk') {
+        // Into the status line's container, not the <p> itself: a <pre>
+        // inside a <p> is invalid and browsers close the paragraph early.
+        await explainNetworkFailure(scanStatus.parentNode || document.body);
+      }
     } finally {
       scanBtn.disabled = false;
     }
@@ -426,6 +431,20 @@
         diagnoseBtn.disabled = false;
       }
     });
+  }
+
+  // When a scan dies before reaching Claude, the browser's message is the
+  // same for every cause, so the check runs itself and prints which step
+  // broke rather than leaving the user to find a second button.
+  async function explainNetworkFailure(target) {
+    const box = document.createElement('pre');
+    box.className = 'audio-report';
+    target.appendChild(box);
+    try {
+      await ScoreOCR.diagnose((text) => { box.textContent = text; });
+    } catch (err) {
+      box.textContent = `the check itself broke: ${err && err.message}`;
+    }
   }
 
   // --- model comparison ----------------------------------------------------
@@ -483,6 +502,13 @@
     });
 
     if (rows.length && rows.every((r) => r.state !== 'running')) {
+      // Every model failing the same way is one problem, not three, and it
+      // is not about the models - so explain it once instead of repeating
+      // the verdict about transcription quality.
+      if (rows.every((r) => r.state === 'failed' && r.errorKey === 'ocrErrNetwork')) {
+        explainNetworkFailure(compareOut);
+        return;
+      }
       const note = document.createElement('p');
       note.className = 'hint small';
       note.textContent = I18N.t('sbCompareVerdict');
