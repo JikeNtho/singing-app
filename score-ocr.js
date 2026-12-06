@@ -102,12 +102,12 @@ const ScoreOCR = (() => {
 
   // Downscale on a canvas before upload. Never upscale: a small photo stays
   // small, and the caller warns rather than pretending resolution exists.
-  function prepareImage(file) {
+  function prepareImage(file, { maxEdge = MAX_EDGE } = {}) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, MAX_EDGE / Math.max(img.width, img.height));
+        const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
         const w = Math.round(img.width * scale);
         const h = Math.round(img.height * scale);
         const canvas = document.createElement('canvas');
@@ -201,11 +201,17 @@ const ScoreOCR = (() => {
     },
   };
 
-  const SYSTEM_PROMPT = `You transcribe Chinese 简谱 (jianpu / numbered musical notation) from photographs of printed or handwritten sheet music into structured data. You are the first step of a two-step process: a human singer reviews and corrects your output afterwards. Accuracy and honest uncertainty matter far more than completeness. A note you mark "low" confidence is useful. A note you invented is harmful.
+  // The prompt is assembled for the page in hand rather than sent whole.
+  // A cheap first pass says what kind of score this is, and only the rules
+  // for that kind go in: a page of 简谱 should not arrive carrying two
+  // screens of staff-notation instructions that it must first work out do
+  // not apply. Deciding which rules apply is work taken off the model.
 
-This app stores music as 简谱 scale degrees. Scores come in two forms and you
-must handle both. State which one this page is in "notation".
+  const PROMPT_PREAMBLE = `
+You transcribe Chinese 简谱 (jianpu / numbered musical notation) from photographs of printed or handwritten sheet music into structured data. You are the first step of a two-step process: a human singer reviews and corrects your output afterwards. Accuracy and honest uncertainty matter far more than completeness. A note you mark "low" confidence is useful. A note you invented is harmful.
+`.trim();
 
+  const PROMPT_STAFF = `
 IF THE PAGE IS WESTERN STAFF NOTATION (五线谱):
 
 Transcribe it anyway. Converting staff pitches to scale degrees against a known
@@ -229,7 +235,9 @@ wanted here - do NOT return an empty events list because the page is not 简谱.
 - "beats": a quarter note is 1 beat in 4/4, a half note 2, a dotted half 3, a
   whole note 4, an eighth 0.5, a sixteenth 0.25. Rests are degree 0.
 - Say in "notes_to_reviewer" which key you assumed, so it can be checked.
+`.trim();
 
+  const PROMPT_MULTISTAFF = `
 IF A SYSTEM HAS MORE THAN ONE STAFF:
 
 This is the common case for a published 钢琴谱 or 歌谱, and getting it wrong is
@@ -257,9 +265,9 @@ Then:
   entry, in order, with "lyrics": "" and its melody from the upper staff's top
   voice, every note "lyric_index": -1. Do not drop it and do not renumber.
 - Say in "page_notes" how many staves each system had and which one you read.
+`.trim();
 
-IF THE PAGE IS 简谱, follow the conventions below.
-
+  const PROMPT_JIANPU = `
 简谱 conventions you must follow:
 
 - A number 1-7 is a scale degree, NOT an absolute pitch. 0 is a rest (休止符). Report the printed number. Never convert to letter names, and never transpose.
@@ -274,7 +282,9 @@ Reading order:
 - Read systems (行) strictly top to bottom. Within a system, the row of numbers is the melody and the characters immediately below it are its lyrics.
 - Put each system in its own entry of "systems", in order. Do not merge two systems.
 - If a system has stacked lyric rows (verse 1 / verse 2, 一/二), transcribe only the TOP row and say so in "notes_to_reviewer".
+`.trim();
 
+  const PROMPT_COMMON = `
 Repeats and jumps:
 - Record repeat barlines in "bar_after" ( |: and :| ).
 - Do NOT expand or unroll repeated sections. Transcribe the printed music once.
@@ -291,7 +301,47 @@ When unsure:
 Always fill "lyrics_simplified" with the same characters converted to simplified
 Chinese, one for one, keeping the same order and the same length. It is matched
 against lyrics databases, which are usually simplified, while the printed form
-stays what the singer sees.`;
+stays what the singer sees.
+`.trim();
+
+  // Detection can be wrong, so every assembled prompt carries the way out:
+  // say so, rather than forcing the page into the wrong set of rules.
+  const PROMPT_WRONG_KIND = 'If this page is NOT the kind named above, do not '
+    + 'force it: put what it actually is in "notation", set '
+    + '"overall_confidence" to "low", say so in "page_notes", and transcribe '
+    + 'only what you are sure of.';
+
+  // shape: { notation: 'jianpu' | 'staff' | 'mixed' | 'unclear',
+  //          multiStaff: boolean }
+  function promptFor(shape) {
+    const notation = (shape && shape.notation) || 'unclear';
+    const multiStaff = Boolean(shape && shape.multiStaff);
+    const parts = [PROMPT_PREAMBLE];
+
+    if (notation === 'jianpu') {
+      parts.push('This page is 简谱 (numbered notation).', PROMPT_JIANPU, PROMPT_WRONG_KIND);
+    } else if (notation === 'staff') {
+      parts.push('This page is Western staff notation (五线谱).', PROMPT_STAFF);
+      if (multiStaff) parts.push(PROMPT_MULTISTAFF);
+      parts.push(PROMPT_WRONG_KIND);
+    } else {
+      // Unknown or mixed: everything, which is what was always sent before
+      // a first pass existed.
+      parts.push(
+        'This app stores music as 简谱 scale degrees. Scores come in two forms',
+        'and you must handle both. State which one this page is in "notation".',
+        PROMPT_STAFF, PROMPT_MULTISTAFF, PROMPT_JIANPU
+      );
+    }
+
+    parts.push(PROMPT_COMMON);
+    return parts.join('\n\n');
+  }
+
+  // Kept as the everything-at-once prompt, for a page whose kind is unknown
+  // and for the tests that pin the rules.
+  const SYSTEM_PROMPT = promptFor({ notation: 'unclear', multiStaff: true });
+
 
   // --- the call ------------------------------------------------------------
 
@@ -392,6 +442,83 @@ stays what the singer sees.`;
     // and configuring it explicitly is rejected.
     const { data, usage, ms } = await transcribe(client, content, modelSpec());
     return { data, image, usage, ms };
+  }
+
+  // --- what kind of page is this? -----------------------------------------
+  //
+  // A first pass that only looks at the LAYOUT: numbered or staff notation,
+  // how many staves share a system, where the voice is, whether there are
+  // lyrics at all. It costs almost nothing - a small image, the cheapest
+  // model, the least thinking, and a handful of output tokens - and it buys
+  // a second pass whose instructions are only the ones that apply.
+  //
+  // Deliberately NOT asked to transcribe anything: a detector that starts
+  // reading notes stops being cheap.
+
+  const DETECT_MODEL = 'claude-haiku-5-5';
+  const DETECT_EDGE = 1000;        // enough for layout, far too coarse for octave dots
+
+  const SHAPE_SCHEMA = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['notation', 'staves_per_system', 'voice_staff', 'lyrics', 'legibility', 'note'],
+    properties: {
+      notation: {
+        type: 'string',
+        enum: ['jianpu', 'staff', 'mixed', 'unclear'],
+        description: 'jianpu = rows of numbers 1-7; staff = five-line staves with noteheads',
+      },
+      staves_per_system: {
+        type: 'string',
+        enum: ['1', '2', '3', 'more', 'unclear'],
+        description: 'how many staves are braced or bracketed together as one system',
+      },
+      voice_staff: {
+        type: 'string',
+        enum: ['only_staff', 'top_of_pair', 'separate_labelled', 'none', 'unclear'],
+        description: 'where the sung line is: the only staff, the top of a piano pair, a separate labelled voice staff, or absent',
+      },
+      lyrics: { type: 'string', enum: ['yes', 'no', 'some'] },
+      legibility: { type: 'string', enum: ['good', 'marginal', 'poor'] },
+      note: { type: 'string', description: 'one short sentence on anything unusual about the layout' },
+    },
+  };
+
+  const DETECT_PROMPT = [
+    'You are looking at one page of sheet music. Describe only its LAYOUT.',
+    'Do not transcribe any notes, pitches or lyrics - that is a later step,',
+    'and reading them here wastes the point of this one.',
+    '',
+    '- "notation": 简谱 is rows of the digits 1-7 with marks above and below.',
+    '  Staff notation is five-line staves with round noteheads. "mixed" only',
+    '  if the page genuinely has both.',
+    '- "staves_per_system": how many staves are joined as one system - one for',
+    '  a lead sheet, two for a piano grand staff, three for a voice line above',
+    '  a piano pair.',
+    '- "voice_staff": where the sung line is. A staff with lyric characters',
+    '  under it is the voice.',
+    '- "legibility": "poor" if the page is skewed, shadowed, blurred or cut off',
+    '  enough that small marks could be misread.',
+  ].join('\n');
+
+  async function detectShape(client, image) {
+    const response = await client.beta.messages.create({
+      model: DETECT_MODEL,
+      max_tokens: 1000,
+      system: DETECT_PROMPT,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } },
+        { type: 'text', text: 'Describe this page\'s layout as the required JSON.' },
+      ] }],
+      output_config: { format: { type: 'json_schema', schema: SHAPE_SCHEMA }, effort: 'low' },
+    });
+    if (response.stop_reason === 'refusal') throw new Error('refused');
+    const block = (response.content || []).find((b) => b.type === 'text');
+    if (!block) throw new Error('no-output');
+    const shape = JSON.parse(block.text);
+    shape.multiStaff = shape.staves_per_system !== '1' && shape.staves_per_system !== 'unclear';
+    shape.usage = response.usage || {};
+    return shape;
   }
 
   // One page, one model. Split out of scanImage so the same page can be sent
@@ -599,6 +726,18 @@ stays what the singer sees.`;
     song.source.raw = results.map((r) => r.data);
     song.source.reorderedByPageNumber = numbered;
     song.source.notation = first.data.notation || 'unclear';
+    // What the first pass made of the page, kept so the report can say what
+    // the transcriber was told it was looking at - and so a wrong call is
+    // visible rather than just producing a puzzling transcription.
+    if (first.shape) {
+      song.source.detected = {
+        notation: first.shape.notation,
+        staves: first.shape.staves_per_system,
+        voice: first.shape.voice_staff,
+        legibility: first.shape.legibility,
+        note: first.shape.note || '',
+      };
+    }
     return validate(song);
   }
 
@@ -890,6 +1029,7 @@ stays what the singer sees.`;
     getKey, setKey, clearKey, hasKey, canScan, mergePages, carryForwardFor,
     prepareImage, scanImage, toSong, validate, describeError, diagnose,
     getModel, setModel, modelSpec, MODELS, compareModels, measure, keepAwake,
+    promptFor, detectShape, SHAPE_SCHEMA, DETECT_PROMPT,
     getEffort, setEffort, EFFORTS,
     SCORE_SCHEMA, SYSTEM_PROMPT, MODEL, SDK_URL,
   };

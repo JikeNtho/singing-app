@@ -562,6 +562,12 @@ const ScoreView = (() => {
     if (source.notation && source.notation !== 'jianpu') {
       add(`${I18N.t('svNotationLabel')} ${I18N.t('svNotation_' + source.notation)}`);
     }
+    if (source.detected) {
+      const d = source.detected;
+      add(`${I18N.t('svDetected')} ${d.notation} · ${d.staves} ${I18N.t('svStaves')}`
+        + (d.legibility && d.legibility !== 'good' ? ` · ${d.legibility}` : ''));
+      if (d.note) add(d.note);
+    }
     if (source.importedFrom) add(`${I18N.t('svImportedFrom')} ${source.importedFrom}`);
     if (source.model) add(`${I18N.t('svScannedBy')} ${source.model}${source.effort ? ' · ' + source.effort : ''}`);
     if (source.pages > 1) {

@@ -383,11 +383,12 @@
   scanInput.addEventListener('change', async () => {
     // Sort by filename so pages go in the order they were photographed;
     // the picker itself gives no useful order.
-    const files = [...(scanInput.files || [])]
+    let files = [...(scanInput.files || [])]
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!files.length) return;
 
-    const stages = { preparing: 'sbScanPreparing', loading: 'sbScanLoading', reading: 'sbScanReading' };
+    const stages = { preparing: 'sbScanPreparing', loading: 'sbScanLoading',
+      detecting: 'sbScanDetecting', reading: 'sbScanReading' };
     scanBtn.disabled = true;
 
     let awake = null;
@@ -401,6 +402,18 @@
 
       // One request per page: a failure costs one page rather than the whole
       // score, and each page gets the model's full attention and pixel budget.
+      // A PDF becomes one image per page first, so everything below deals
+      // only with images. A rendered page also beats a photograph of the
+      // same music: no shake, no shadow, no page curl.
+      if (files.some((f) => PdfPages.isPdf(f))) {
+        setScanStatus(I18N.t('sbPdfRendering'));
+        files = await PdfPages.expand(files, {
+          onProgress: ({ done, total }) => {
+            setScanStatus(`${I18N.t('sbPdfRendering')} ${done}/${total}`);
+          },
+        });
+      }
+
       const results = [];
       let carryForward = '';
       let sawSmallImage = false;
@@ -449,6 +462,9 @@
         'no-api-key': 'sbApiKeyMissing',
         'sdk-load-failed': 'ocrErrSdk',
         'image-decode-failed': 'ocrErrImage',
+        'pdf-load-failed': 'ocrErrPdfLoad',
+        'pdf-password': 'ocrErrPdfPassword',
+        'pdf-unreadable': 'ocrErrPdfUnreadable',
         refused: 'ocrErrRefused',
         'no-output': 'ocrErrNoOutput',
       }[err.message];
