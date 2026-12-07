@@ -746,35 +746,72 @@ textarea {
 .se-add-line { margin-top: 1rem; }
 
 /* The note sheet: everything in the thumb zone, score still visible above. */
+/* A panel down the right-hand side, not a sheet rising from the bottom.
+   The bottom of the window is the part a phone browser covers with its own
+   toolbar, and a bottom sheet puts its LAST rows there - unreachable,
+   because a sheet whose content fits inside its own height has nothing to
+   scroll. A panel anchored to the top has its first rows where they can
+   always be seen and the rest below them, which is what scrolling is for.
+   Its height still comes from visualViewport in score-edit.js, since CSS
+   cannot ask what the browser is covering. */
 .se-sheet {
   position: fixed;
-  left: 0;
+  top: 0;
   right: 0;
-  bottom: 0;
-  z-index: 10;
-  /* vh on iOS Safari means the viewport with the toolbars HIDDEN, so 72vh
-     reached below the visible area: the lower rows sat off-screen, and
-     because the content still fitted inside that taller box, overflow
-     never engaged and nothing could be scrolled to them. dvh is the
-     viewport actually on screen. The vh line stays as the fallback for
-     browsers without dvh. */
-  max-height: 72vh;
-  max-height: 72dvh;
+  left: auto;
+  bottom: auto;
+  z-index: 11;
+  width: min(86vw, 360px);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0.8rem 1rem max(1rem, env(safe-area-inset-bottom));
+  /* Deep enough that the last row can always be brought clear of whatever
+     sits at the bottom of the screen, even if the height is a little off. */
+  padding: max(0.9rem, env(safe-area-inset-top)) 1rem
+           calc(env(safe-area-inset-bottom) + 3.5rem);
   background: var(--surface);
-  border-top: 1px solid var(--accent);
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+  border-left: 1px solid var(--sep);
+  border-radius: 0;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45);
+  animation: se-slide-in 0.18s ease-out;
 }
 
+@keyframes se-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+/* Dims the score behind it and gives somewhere to tap to dismiss. */
+.se-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.35);
+  animation: se-fade-in 0.18s ease-out;
+}
+
+@keyframes se-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .se-sheet, .se-backdrop { animation: none; }
+}
+
+
+/* Stays put while the rows below it scroll, so what you are editing and
+   the way out of the panel are always on screen. */
 .se-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 0.6rem;
+  padding-bottom: 0.5rem;
+  background: var(--surface);
 }
 
 .se-head-title { flex: 1; font-size: 1.05rem; font-weight: bold; }
@@ -786,7 +823,10 @@ textarea {
 
 .se-label { font-size: 0.75rem; color: var(--label-3); margin: 0.6rem 0 0.25rem; }
 
-.se-row { display: flex; gap: 0.3rem; }
+/* Every row wraps. The panel is narrower than the sheet it replaced, and
+   a row that cannot wrap simply runs off the edge - which is how the
+   eighth degree button disappeared. */
+.se-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .se-row-wrap { flex-wrap: wrap; }
 
 .se-choice {
@@ -1138,16 +1178,7 @@ select, input[type="text"], input[type="password"], textarea {
 .sv-col:active { border-color: transparent; background: var(--ios-card); }
 
 /* Sheets rise from the bottom with a grabber, as iOS sheets do. */
-.se-sheet { border-top: none; border-radius: 16px 16px 0 0; background: var(--surface-blur); }
-.se-sheet::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 5px;
-  margin: 0 auto 0.7rem;
-  border-radius: 999px;
-  background: var(--sep-strong);
-}
+.se-sheet { background: var(--surface-blur); }
 .se-choice { background: var(--ios-card-2); border: none; color: var(--ios-label); }
 .se-choice.active { background: var(--ios-accent); color: var(--accent-ink); }
 .se-undo { background: rgba(44, 44, 46, 0.95); border: none; border-radius: 999px; }

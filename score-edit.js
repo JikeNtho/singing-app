@@ -70,6 +70,8 @@ const ScoreEdit = (() => {
   function closeSheet() {
     if (sheet && sheet.parentNode) sheet.remove();
     sheet = null;
+    if (backdrop && backdrop.parentNode) backdrop.remove();
+    backdrop = null;
     stopFitting();
   }
 
@@ -88,6 +90,7 @@ const ScoreEdit = (() => {
   // capped from it, and re-placed when the toolbar slides away or the
   // keyboard opens.
   let detachFit = null;
+  let backdrop = null;
 
   function fitSheet() {
     if (!sheet) return;
@@ -95,13 +98,27 @@ const ScoreEdit = (() => {
     // No visualViewport (older browsers, and every desktop case we can
     // test): the CSS is already right, so leave it alone.
     if (!vv) return;
-    const layout = document.documentElement.clientHeight;
-    const hiddenBelow = Math.max(0, Math.round(layout - (vv.height + vv.offsetTop)));
-    sheet.style.bottom = `${hiddenBelow}px`;
-    sheet.style.maxHeight = `${Math.round(vv.height * 0.8)}px`;
+    // Anchored to the top of what is visible, and no taller. Both matter:
+    // the top so the first rows are never under a toolbar, the height so
+    // that when there is more than fits, overflow engages and the rest can
+    // be scrolled to.
+    sheet.style.top = `${Math.round(vv.offsetTop)}px`;
+    sheet.style.height = `${Math.round(vv.height)}px`;
+  }
+
+  // Dims the score and gives somewhere to tap to dismiss - a side panel
+  // covers less of the page than a sheet did, so the way out has to be
+  // obvious without hunting for the close button.
+  function showBackdrop() {
+    if (backdrop) return;
+    backdrop = document.createElement('div');
+    backdrop.className = 'se-backdrop';
+    backdrop.addEventListener('click', () => closeSheet());
+    document.body.appendChild(backdrop);
   }
 
   function startFitting() {
+    showBackdrop();
     fitSheet();
     const vv = window.visualViewport;
     if (!vv || detachFit) return;
