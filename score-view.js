@@ -331,12 +331,6 @@ const ScoreView = (() => {
       phrase.appendChild(col);
     });
 
-    // A phrase with no break in it can still outrun a phone screen; let only
-    // those wrap internally, so ordinary phrases stay intact.
-    strip.querySelectorAll('.sv-phrase').forEach((el) => {
-      if (el.children.length > 9) el.classList.add('sv-phrase-long');
-    });
-
     const playBtn = document.createElement('button');
     playBtn.type = 'button';
     playBtn.className = 'sv-play-line';
