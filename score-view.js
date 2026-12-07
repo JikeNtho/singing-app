@@ -26,6 +26,17 @@ const ScoreView = (() => {
     try { localStorage.setItem(HIDE_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
   }
 
+  // Rests carry no word to practise. Hiding them is a reading choice, so it
+  // changes the page and nothing else - the notes are untouched and
+  // playback still leaves the pauses in.
+  const HIDE_RESTS_KEY = 'singingAssistant.score.hideRests';
+  function hideRests() {
+    try { return localStorage.getItem(HIDE_RESTS_KEY) === '1'; } catch (err) { return false; }
+  }
+  function setHideRests(on) {
+    try { localStorage.setItem(HIDE_RESTS_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
+  }
+
   // An intro or interlude has no words to practise, so it is noise in a
   // lyrics-first view - but it is still real music, so hide rather than drop.
   function isInstrumental(line) {
@@ -129,7 +140,9 @@ const ScoreView = (() => {
         playNote(song, note);
         const columns = lineEl.querySelectorAll('.sv-col');
         columns.forEach((c) => c.classList.remove('playing'));
-        const current = columns[index];
+        // By note index, not by position: with rests hidden there are fewer
+        // columns than notes, and counting would light up the wrong word.
+        const current = lineEl.querySelector(`.sv-col[data-note-index="${index}"]`);
         if (!current) return;
         current.classList.add('playing');
         // Keep the sounding note on screen, so a long song can be followed
@@ -248,7 +261,13 @@ const ScoreView = (() => {
     }
 
     const notes = line.notes || [];
+    const skipRests = hideRests();
     let phrase = null;
+    // A phrase made of nothing but rests is not a phrase. A phrase does not
+    // shrink - that is what moves it down whole instead of squeezing it -
+    // so a bar of silence standing alone claimed a whole row and pushed the
+    // music below it. Silence belongs with the music it leads into.
+    let phraseHasPitch = false;
     const startPhrase = () => {
       phrase = document.createElement('div');
       phrase.className = 'sv-phrase';
@@ -257,7 +276,14 @@ const ScoreView = (() => {
     };
 
     notes.forEach((note, index) => {
-      if (!phrase || phraseBoundaryBefore(line, notes, index)) startPhrase();
+      if (!phrase || (phraseBoundaryBefore(line, notes, index) && phraseHasPitch)) {
+        startPhrase();
+        phraseHasPitch = false;
+      }
+      if (note.deg !== 0) phraseHasPitch = true;
+      // Hidden rests are not drawn at all. Playback still sounds the pauses:
+      // this is about reading the words, not about changing the music.
+      if (note.deg === 0 && skipRests) return;
 
       const col = document.createElement('button');
       col.type = 'button';
@@ -356,10 +382,11 @@ const ScoreView = (() => {
 
     lineEl.append(strip, playBtn);
 
-    // In edit mode the line's actions live behind one button next to play,
-    // not as a row of four under every line. Four buttons repeated down a
-    // long song was more editing furniture than score.
-    if (editMode) {
+    // The line's actions live behind one button next to play. It is shown
+    // in BOTH modes: hiding it until edit mode is on made it unfindable -
+    // reloading the page turns edit mode off, and then the only way back to
+    // "fix the words on this line" was to know about a toggle elsewhere.
+    {
       const more = document.createElement('button');
       more.type = 'button';
       more.className = 'sv-line-edit';
@@ -521,6 +548,22 @@ const ScoreView = (() => {
         + ` (${instrumentalCount})`;
       toggle.addEventListener('click', () => {
         setHideInstrumental(!hideInstrumental());
+        if (hooks.onProfileChange) hooks.onProfileChange();
+      });
+      controls.appendChild(toggle);
+    }
+
+    const restCount = (song.lines || [])
+      .reduce((n, l) => n + (l.notes || []).filter((x) => x.deg === 0).length, 0);
+    if (restCount) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      const on = hideRests();
+      toggle.className = on ? 'active' : '';
+      toggle.textContent = (on ? I18N.t('svShowRests') : I18N.t('svHideRests'))
+        + ` (${restCount})`;
+      toggle.addEventListener('click', () => {
+        setHideRests(!hideRests());
         if (hooks.onProfileChange) hooks.onProfileChange();
       });
       controls.appendChild(toggle);
