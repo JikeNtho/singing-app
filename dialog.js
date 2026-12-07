@@ -118,6 +118,27 @@ const Dialog = (() => {
     });
   }
 
+  // A list of actions, one per row, the way iOS presents a choice of what
+  // to do with something. Resolves the chosen item's key, or null when
+  // dismissed. Items: [{ key, label, danger }].
+  function menu(title, items, { body } = {}) {
+    return new Promise((resolve) => {
+      const list = document.createElement('div');
+      list.className = 'dlg-menu';
+      const cancel = button(I18N.t('dlgCancel'));
+      build({ title, body, fields: [list], actions: [cancel] });
+      const done = (v) => close(v, resolve);
+      escapeHandler = () => done(null);
+      items.forEach((item) => {
+        const b = button(item.label, item.danger ? 'danger' : null);
+        b.classList.add('dlg-menu-item');
+        b.addEventListener('click', () => done(item.key));
+        list.appendChild(b);
+      });
+      cancel.addEventListener('click', () => done(null));
+    });
+  }
+
   // Several values in one dialog, so adding a song is one step rather
   // than three dialogs in a row.
   function form(title, specs, { body } = {}) {
@@ -153,7 +174,7 @@ const Dialog = (() => {
     });
   }
 
-  return { prompt, confirm, alert, form };
+  return { prompt, confirm, alert, form, menu };
 })();
 
 if (typeof module !== 'undefined') module.exports = Dialog;

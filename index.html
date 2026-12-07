@@ -4,7 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Singing Assistant 唱歌辅助</title>
-  <link rel="stylesheet" href="style.css?v=20261206d">
+  <link rel="stylesheet" href="style.css?v=20261206e">
+  <meta name="color-scheme" content="dark light">
+  <script>
+    // Inline and before the stylesheet is applied, because a theme
+    // chosen after first paint shows as a flash of the other one.
+    (function () {
+      try {
+        var choice = localStorage.getItem('singingAssistant.theme') || 'auto';
+        var dark = choice === 'dark' || (choice === 'auto'
+          && !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches));
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
 </head>
 <body>
   <!-- Anything that throws during startup surfaces here. A script that dies
@@ -187,6 +202,20 @@
     <p class="disclaimer" data-i18n="vpDisclaimer">Note: profiles are stored only in this browser on this device — they are not backed up or synced.</p>
     </div>
 
+  </section>
+
+  <section id="tab-settings" class="tab-panel">
+    <h2 class="me-heading" data-i18n="setAppearance">Appearance</h2>
+    <div class="me-row">
+      <span data-i18n="setTheme">Theme</span>
+      <div class="seg" id="theme-choice" role="group">
+        <button type="button" class="seg-btn" data-theme-choice="auto" data-i18n="setThemeAuto">Auto</button>
+        <button type="button" class="seg-btn" data-theme-choice="light" data-i18n="setThemeLight">Light</button>
+        <button type="button" class="seg-btn" data-theme-choice="dark" data-i18n="setThemeDark">Dark</button>
+      </div>
+    </div>
+    <p class="hint small" data-i18n="setThemeHint">Auto follows your phone&#39;s own light or dark setting.</p>
+
     <h2 class="me-heading" data-i18n="meSettings">Settings</h2>
 
     <div class="me-row">
@@ -245,6 +274,10 @@
       <span class="nav-icon" aria-hidden="true">☰</span>
       <span data-i18n="tabMe">Me</span>
     </button>
+    <button class="tab-btn" data-tab="settings">
+      <span class="nav-icon" aria-hidden="true">⚙</span>
+      <span data-i18n="tabSettings">Settings</span>
+    </button>
   </nav>
 
   <script>
@@ -263,32 +296,33 @@
       });
     }());
   </script>
-  <script src="dialog.js?v=20261206d"></script>
-  <script src="config.js?v=20261206d"></script>
-  <script src="cloud.js?v=20261206d"></script>
-  <script src="auth.js?v=20261206d"></script>
-  <script src="i18n.js?v=20261206d"></script>
+  <script src="dialog.js?v=20261206e"></script>
+  <script src="config.js?v=20261206e"></script>
+  <script src="cloud.js?v=20261206e"></script>
+  <script src="auth.js?v=20261206e"></script>
+  <script src="i18n.js?v=20261206e"></script>
   <!-- voice-defaults.js and pitch.js load before profiles.js: the profile
        migration needs the voice-type presets and note/frequency conversion. -->
-  <script src="voice-defaults.js?v=20261206d"></script>
-  <script src="pitch.js?v=20261206d"></script>
-  <script src="profiles.js?v=20261206d"></script>
-  <script src="live-pitch.js?v=20261206d"></script>
-  <script src="voice-profile.js?v=20261206d"></script>
-  <script src="jianpu.js?v=20261206d"></script>
-  <script src="jianpu-text.js?v=20261206d"></script>
-  <script src="songdb.js?v=20261206d"></script>
-  <script src="annotations.js?v=20261206d"></script>
-  <script src="lyrics.js?v=20261206d"></script>
-  <script src="score-view.js?v=20261206d"></script>
-  <script src="score-edit.js?v=20261206d"></script>
-  <script src="xml-lite.js?v=20261206d"></script>
-  <script src="musicxml.js?v=20261206d"></script>
-  <script src="pdf-pages.js?v=20261206d"></script>
-  <script src="score-ocr.js?v=20261206d"></script>
-  <script src="songbook.js?v=20261206d"></script>
-  <script src="profile-sync.js?v=20261206d"></script>
-  <script src="auth-ui.js?v=20261206d"></script>
+  <script src="voice-defaults.js?v=20261206e"></script>
+  <script src="pitch.js?v=20261206e"></script>
+  <script src="profiles.js?v=20261206e"></script>
+  <script src="live-pitch.js?v=20261206e"></script>
+  <script src="voice-profile.js?v=20261206e"></script>
+  <script src="jianpu.js?v=20261206e"></script>
+  <script src="jianpu-text.js?v=20261206e"></script>
+  <script src="songdb.js?v=20261206e"></script>
+  <script src="annotations.js?v=20261206e"></script>
+  <script src="lyrics.js?v=20261206e"></script>
+  <script src="score-view.js?v=20261206e"></script>
+  <script src="score-edit.js?v=20261206e"></script>
+  <script src="xml-lite.js?v=20261206e"></script>
+  <script src="musicxml.js?v=20261206e"></script>
+  <script src="pdf-pages.js?v=20261206e"></script>
+  <script src="score-ocr.js?v=20261206e"></script>
+  <script src="songbook.js?v=20261206e"></script>
+  <script src="theme.js?v=20261206e"></script>
+  <script src="profile-sync.js?v=20261206e"></script>
+  <script src="auth-ui.js?v=20261206e"></script>
   <script>
     const tabButtons = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');

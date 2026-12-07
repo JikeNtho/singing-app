@@ -261,7 +261,11 @@ const ScoreView = (() => {
 
       const col = document.createElement('button');
       col.type = 'button';
-      col.className = 'sv-col';
+      // A rest carries no word and no pitch name, so it does not need a
+      // column as wide as a sung character. Given how much of a pop score
+      // is rests - a tenth of this one - letting them take full columns
+      // pushed the words apart and spilled lines onto extra rows.
+      col.className = note.deg === 0 ? 'sv-col sv-col-rest' : 'sv-col';
       col.dataset.noteIndex = String(index);
 
       const midi = Jianpu.noteToMidi(note, song.keyWritten, song.octaveShift, song.transposeSemis);
@@ -352,6 +356,34 @@ const ScoreView = (() => {
 
     lineEl.append(strip, playBtn);
 
+    // In edit mode the line's actions live behind one button next to play,
+    // not as a row of four under every line. Four buttons repeated down a
+    // long song was more editing furniture than score.
+    if (editMode) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'sv-line-edit';
+      more.textContent = '⋯';
+      more.title = I18N.t('seLineActions');
+      more.setAttribute('aria-label', I18N.t('seLineActions'));
+      more.addEventListener('click', async () => {
+        const choice = await Dialog.menu(I18N.t('seLineActions'), [
+          { key: 'lyrics', label: I18N.t('seEditLyrics') },
+          { key: 'split', label: I18N.t('seSplitLine') },
+          { key: 'left', label: '◀ ' + I18N.t('seShiftAll') },
+          { key: 'right', label: I18N.t('seShiftAll') + ' ▶' },
+        ]);
+        if (choice === 'lyrics' && hooks.onEditLyrics) hooks.onEditLyrics(line);
+        if (choice === 'split' && hooks.onSplitLine) hooks.onSplitLine(line);
+        // The dominant OCR error is an off-by-one that runs to the end of
+        // the line, so shifting everything after a point is a line action,
+        // not something buried in a per-note sheet.
+        if (choice === 'left' && hooks.onShiftAll) hooks.onShiftAll(line, -1);
+        if (choice === 'right' && hooks.onShiftAll) hooks.onShiftAll(line, 1);
+      });
+      lineEl.appendChild(more);
+    }
+
     const textNotes = Annotations.forLine(song, line.id).filter((a) => a.type === 'text');
     if (textNotes.length) {
       const list = document.createElement('div');
@@ -375,36 +407,6 @@ const ScoreView = (() => {
       lineEl.appendChild(list);
     }
 
-    if (editMode) {
-      const tools = document.createElement('div');
-      tools.className = 'se-line-tools';
-
-      const splitBtn = document.createElement('button');
-      splitBtn.type = 'button';
-      splitBtn.textContent = I18N.t('seSplitLine');
-      splitBtn.addEventListener('click', () => hooks.onSplitLine && hooks.onSplitLine(line));
-
-      const lyricsBtn = document.createElement('button');
-      lyricsBtn.type = 'button';
-      lyricsBtn.textContent = I18N.t('seEditLyrics');
-      lyricsBtn.addEventListener('click', () => hooks.onEditLyrics && hooks.onEditLyrics(line));
-
-      // The dominant OCR error is an off-by-one that runs to the end of the
-      // line, so this one-tap fix sits in the line header, not buried in a
-      // per-note sheet.
-      const left = document.createElement('button');
-      left.type = 'button';
-      left.textContent = '◀ ' + I18N.t('seShiftAll');
-      left.addEventListener('click', () => hooks.onShiftAll && hooks.onShiftAll(line, -1));
-
-      const right = document.createElement('button');
-      right.type = 'button';
-      right.textContent = I18N.t('seShiftAll') + ' ▶';
-      right.addEventListener('click', () => hooks.onShiftAll && hooks.onShiftAll(line, 1));
-
-      tools.append(lyricsBtn, splitBtn, left, right);
-      lineEl.appendChild(tools);
-    }
 
     return lineEl;
   }
