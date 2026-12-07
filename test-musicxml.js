@@ -155,6 +155,33 @@ console.log('ties and held syllables');
   check('and the first is tied into the second', events[0].tie_to_next, true);
 }
 
+{
+  // The same tie tag, but the two notes carry DIFFERENT words. Then it is
+  // not one word held: it is two words, and swallowing the second loses a
+  // syllable from the song. A scanner that reads a slur, or a plain pair of
+  // repeated notes, as a tie lands exactly here -- 修炼爱情 came back from
+  // a real scan with 想-念 and 不-了 each tagged as a tie.
+  const body = measure(1,
+    note('E', 4, 4, '想', '<tie type="start"/>')
+    + note('E', 4, 4, '念', '<tie type="stop"/>'), ATTRS);
+  const d = MX.parse(score([{ id: 'P1', name: 'V', body }]));
+  const events = d.systems[0].events;
+  check('both words are kept', d.systems[0].lyrics, '想念');
+  check('each note takes its own', events.map((e) => e.lyric_index), [0, 1]);
+  check('and each is one character', events.map((e) => e.lyric_span), [1, 1]);
+}
+
+{
+  // A tied note with no syllable of its own is still a held note.
+  const body = measure(1,
+    note('G', 4, 4, '长', '<tie type="start"/>')
+    + note('G', 4, 4, '', '<tie type="stop"/>'), ATTRS);
+  const d = MX.parse(score([{ id: 'P1', name: 'V', body }]));
+  check('a bare tied note holds the word', d.systems[0].lyrics, '长');
+  check('and points back at it',
+    d.systems[0].events.map((e) => e.lyric_index), [0, 0]);
+}
+
 console.log('line breaks');
 {
   const measures = [1, 2, 3, 4, 5, 6].map((n) => measure(

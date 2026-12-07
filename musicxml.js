@@ -217,9 +217,16 @@ const MusicXml = (() => {
         const event = { midi, beats: inBeats, tie, lyric: syllableOf(note) };
 
         // A note tied FROM the one before continues it, so it takes no new
-        // syllable even where the exporter repeated one.
+        // syllable where the exporter repeated one -- but only then. Two
+        // notes of the same pitch carrying DIFFERENT words are two words,
+        // whatever the file says about a tie, and a scanner that reads a
+        // slur or a pair of repeated notes as a tie would otherwise have
+        // its second syllable silently swallowed. Seen on a real scan of
+        // 修炼爱情, where 想-念 and 不-了 each sat on a tagged tie.
         const tiedFrom = XmlLite.children(note, 'tie').some((t) => t.attrs['type'] === 'stop');
-        if (tiedFrom && last) event.heldFrom = true;
+        const sameWord = !event.lyric
+          || (last && last.lyric && last.lyric.text === event.lyric.text);
+        if (tiedFrom && last && sameWord) event.heldFrom = true;
 
         current.events.push(event);
         last = event;
