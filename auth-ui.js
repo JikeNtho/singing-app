@@ -35,6 +35,19 @@ const AuthUI = (() => {
   // Songs saved on this device before there was an account to save them to
   // go up now -- otherwise signing in would look like losing them. Says so
   // when it moved any, and stays quiet when there was nothing to move.
+  // The voice profiles follow the account too: the colours on a score are
+  // meaningless without the profile that defines them, so a second device
+  // that signs in should not be asked to measure a voice again.
+  async function syncProfiles() {
+    if (typeof ProfileSync === 'undefined') return null;
+    try {
+      ProfileSync.attach();
+      return await ProfileSync.reconcile();
+    } catch (err) {
+      return null;
+    }
+  }
+
   async function carryLocalSongsUp() {
     const user = Auth.user();
     if (!user) return;
@@ -62,8 +75,13 @@ const AuthUI = (() => {
     if (result.needsConfirmation) { say('authCheckMail'); render(); return; }
     say('');
     render();
+    const profiles = await syncProfiles();
     await carryLocalSongsUp();
     await refreshSongs();
+    // The songs message wins if there is one: it is the bigger surprise.
+    if (profiles && profiles.action === 'pulled' && !status.textContent) {
+      say('authProfilePulled', false, { n: profiles.count });
+    }
   }
 
   function init() {
@@ -105,6 +123,7 @@ const AuthUI = (() => {
     Auth.ready().then(async (user) => {
       render();
       if (!user) return;
+      await syncProfiles();
       await carryLocalSongsUp();
       await refreshSongs();
     });

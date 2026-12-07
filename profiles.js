@@ -7,6 +7,14 @@ const Profiles = (() => {
   const OLD_SINGLE_PROFILE_KEY = 'singingAssistant.voiceProfile';
   const SCHEMA_VERSION_KEY = 'singingAssistant.profileSchemaVersion';
   const SCHEMA_VERSION = 2; // 2 = two passaggi instead of one break point
+  // When this device last changed its profiles. The account carries the
+  // same stamp, and the later of the two wins when a device signs in.
+  const UPDATED_AT_KEY = 'singingAssistant.profilesUpdatedAt';
+
+  const watchers = [];
+  function announce() {
+    watchers.forEach((fn) => { try { fn(); } catch (err) { /* keep going */ } });
+  }
 
   function generateId() {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -23,6 +31,26 @@ const Profiles = (() => {
 
   function writeRaw(profiles) {
     localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+    localStorage.setItem(UPDATED_AT_KEY, new Date().toISOString());
+    announce();
+  }
+
+  function updatedAt() {
+    return localStorage.getItem(UPDATED_AT_KEY) || '';
+  }
+
+  function onChange(fn) {
+    watchers.push(fn);
+  }
+
+  // Used only when the account's copy wins: it takes the account's stamp
+  // rather than a fresh one, so this device does not then look newer and
+  // push the same list straight back.
+  function replaceAll(profiles, activeId, stamp) {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles || []));
+    if (activeId) localStorage.setItem(ACTIVE_ID_KEY, activeId);
+    localStorage.setItem(UPDATED_AT_KEY, stamp || new Date().toISOString());
+    announce();
   }
 
   // Migration 1: the original single-profile format -> a list of named profiles.
@@ -124,6 +152,8 @@ const Profiles = (() => {
 
   function setActiveId(id) {
     localStorage.setItem(ACTIVE_ID_KEY, id);
+    localStorage.setItem(UPDATED_AT_KEY, new Date().toISOString());
+    announce();
   }
 
   function getActive() {
@@ -168,7 +198,11 @@ const Profiles = (() => {
     }
   }
 
-  return { migrate, list, get, getActiveId, setActiveId, getActive, create, update, rename, remove };
+  return {
+    migrate, list, get, getActiveId, setActiveId, getActive,
+    create, update, rename, remove,
+    updatedAt, onChange, replaceAll,
+  };
 })();
 
 // Runs immediately (not on DOMContentLoaded) so that voice-profile.js and

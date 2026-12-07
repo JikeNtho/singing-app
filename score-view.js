@@ -111,6 +111,17 @@ const ScoreView = (() => {
 
   function playLine(song, line, lineEl) {
     stopPlayback();
+    // Take hold of the audio context HERE, synchronously, while the tap
+    // that called this is still the running gesture. Every note below is
+    // played from a setTimeout callback, and a timer callback is not a
+    // user gesture - so on iOS the context stayed suspended and the whole
+    // line was silent, however healthy the graph looked. Tapping a single
+    // note worked, because that one call is inside the handler.
+    try {
+      PitchEngine.getAudioContext();
+    } catch (err) {
+      // No audio on this device; the notes below will simply be silent.
+    }
     let offsetMs = 0;
     (line.notes || []).forEach((note, index) => {
       const durationMs = (note.beats || 1) * beatSeconds(song) * 1000;
@@ -741,6 +752,93 @@ const ScoreView = (() => {
     log('verdict', t1 - t0 > 1 && ctx.state === 'running'
       ? 'audio stack is working - if you heard nothing, check tab mute / output device'
       : 'audio stack is NOT running - this is the bug');
+
+    // Everything above says the stack LOOKS healthy. None of it can tell a
+    // working tone from a muted one, which is the whole question when the
+    // report reads fine and the phone is silent. So measure the samples.
+    await measureOutput(log);
+  }
+
+  // Two measurements, and the pair of answers says where the fault is.
+  //
+  //   offline  - the same oscillator and envelope the app plays, rendered
+  //              into a buffer. Pure arithmetic, no device involved. Zero
+  //              here means the bug is in this code.
+  //   live     - a real tone through the real context, tapped on its way
+  //              to the speakers. Zero here while offline is fine means
+  //              the context is not running the graph.
+  //
+  // Both non-zero and still nothing audible puts it past the web page: the
+  // ring/silent switch on an iPhone (Safari obeys it for Web Audio), the
+  // volume, or another output such as a Bluetooth device.
+  async function measureOutput(log) {
+    const peakOf = (data) => {
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const a = Math.abs(data[i]);
+        if (a > peak) peak = a;
+      }
+      return peak;
+    };
+
+    try {
+      const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!Offline) {
+        log('offline render', 'not supported here');
+      } else {
+        const rate = 44100;
+        const off = new Offline(1, rate, rate);
+        const osc = off.createOscillator();
+        const gain = off.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = 440;
+        gain.gain.setValueAtTime(0.25, 0);
+        gain.gain.linearRampToValueAtTime(0, 0.5);
+        osc.connect(gain);
+        gain.connect(off.destination);
+        osc.start();
+        osc.stop(0.52);
+        const buffer = await off.startRendering();
+        const peak = peakOf(buffer.getChannelData(0));
+        log('offline peak', peak.toFixed(4)
+          + (peak > 0.01 ? '  (the tone itself is fine)' : '  *** SILENT IN CODE ***'));
+      }
+    } catch (err) {
+      log('offline render threw', err.message);
+    }
+
+    try {
+      const ctx = PitchEngine.getAudioContext();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      const probe = new Float32Array(analyser.fftSize);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = 440;
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      osc.connect(gain);
+      // The analyser taps the signal; the speakers still get it.
+      gain.connect(analyser);
+      gain.connect(ctx.destination);
+      osc.start();
+
+      let peak = 0;
+      for (let i = 0; i < 12; i++) {
+        await new Promise((r) => setTimeout(r, 40));
+        analyser.getFloatTimeDomainData(probe);
+        const p = peakOf(probe);
+        if (p > peak) peak = p;
+      }
+      osc.stop();
+      log('live peak', peak.toFixed(4));
+      log('verdict', peak > 0.01
+        ? 'sound IS reaching the output - so check the phone: the ring/silent '
+          + 'switch (Safari obeys it), the volume, or a Bluetooth device'
+        : '*** NO SIGNAL at the output - this is a bug in the app ***');
+    } catch (err) {
+      log('live measurement threw', err.message);
+    }
   }
 
   return { render, stopPlayback, playNote, playLine, selfTest, BUILD, getActiveSong: () => activeSong };

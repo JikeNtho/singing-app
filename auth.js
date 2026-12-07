@@ -235,7 +235,36 @@ const Auth = (() => {
     };
   }
 
-  return { available, ready, user, onChange, signIn, signUp, signOut, songs, mapError, useClient };
+  // --- small per-person settings ---------------------------------------
+  //
+  // The voice profiles ride on the account's own metadata rather than a
+  // table of their own. The reason is practical: a table means another SQL
+  // script to paste into the Supabase dashboard, and a profile is a few
+  // hundred bytes. The cost is that this data travels inside the session
+  // token, so it is for small things only - songs stay in their table.
+
+  function settings() {
+    const me = session && session.user;
+    if (!me) return null;
+    return (me.user_metadata && me.user_metadata.app) || {};
+  }
+
+  async function saveSettings(patch) {
+    const sb = await client();
+    if (!sb) throw new Error('auth-storage-unavailable');
+    const next = { ...(settings() || {}), ...patch };
+    const { data, error } = await sb.auth.updateUser({ data: { app: next } });
+    if (error) throw new Error(error.message);
+    // Keep the local copy current, so a read straight after a write does
+    // not hand back what was there before.
+    if (data && data.user) session = { ...(session || {}), user: data.user };
+    return next;
+  }
+
+  return {
+    available, ready, user, onChange, signIn, signUp, signOut, songs,
+    settings, saveSettings, mapError, useClient,
+  };
 })();
 
 if (typeof module !== 'undefined') module.exports = Auth;
