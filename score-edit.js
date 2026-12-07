@@ -70,6 +70,53 @@ const ScoreEdit = (() => {
   function closeSheet() {
     if (sheet && sheet.parentNode) sheet.remove();
     sheet = null;
+    stopFitting();
+  }
+
+  // --- putting the sheet where it can actually be seen ---------------------
+  //
+  // The sheet is fixed to the bottom of the window. On iOS Safari a fixed
+  // element's bottom is the bottom of the LAYOUT viewport, which runs on
+  // behind the browser's own toolbar - so the lower rows were drawn where
+  // nobody can see them. And because the sheet's content still fitted
+  // inside its max-height, overflow never engaged, so there was nothing to
+  // scroll and no way to reach them: the sheet looked cut off and dead.
+  //
+  // CSS alone cannot say this. dvh fixes a box that is too TALL; this box
+  // was never too tall, it was too LOW. visualViewport is the only thing
+  // that reports what is actually on screen, so the sheet is placed and
+  // capped from it, and re-placed when the toolbar slides away or the
+  // keyboard opens.
+  let detachFit = null;
+
+  function fitSheet() {
+    if (!sheet) return;
+    const vv = window.visualViewport;
+    // No visualViewport (older browsers, and every desktop case we can
+    // test): the CSS is already right, so leave it alone.
+    if (!vv) return;
+    const layout = document.documentElement.clientHeight;
+    const hiddenBelow = Math.max(0, Math.round(layout - (vv.height + vv.offsetTop)));
+    sheet.style.bottom = `${hiddenBelow}px`;
+    sheet.style.maxHeight = `${Math.round(vv.height * 0.8)}px`;
+  }
+
+  function startFitting() {
+    fitSheet();
+    const vv = window.visualViewport;
+    if (!vv || detachFit) return;
+    const handler = () => fitSheet();
+    vv.addEventListener('resize', handler);
+    vv.addEventListener('scroll', handler);
+    detachFit = () => {
+      vv.removeEventListener('resize', handler);
+      vv.removeEventListener('scroll', handler);
+      detachFit = null;
+    };
+  }
+
+  function stopFitting() {
+    if (detachFit) detachFit();
   }
 
   function buttonRow(parent, className) {
@@ -214,6 +261,7 @@ const ScoreEdit = (() => {
     del.classList.add('se-danger');
 
     document.body.appendChild(sheet);
+    startFitting();
   }
 
   // --- alignment -----------------------------------------------------------
@@ -429,6 +477,7 @@ const ScoreEdit = (() => {
     });
 
     document.body.appendChild(sheet);
+    startFitting();
   }
 
   function removeAnnotation(id, afterwards) {
@@ -444,6 +493,6 @@ const ScoreEdit = (() => {
   return {
     attach, openNoteSheet, closeSheet, editLyrics, addLine, splitLine,
     openAnnotationSheet, removeAnnotation,
-    shiftFollowing, shiftNoteChar,
+    shiftFollowing, shiftNoteChar, fitSheet,
   };
 })();
