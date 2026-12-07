@@ -37,6 +37,19 @@ const ScoreView = (() => {
     try { localStorage.setItem(HIDE_RESTS_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
   }
 
+  // The other kind of column with no word under it: a note held on from
+  // the one before (a melisma), and a note with no word at all. They are
+  // real notes, so this is a reading choice like hiding rests - and it
+  // belongs beside it, because between them they are every gap in the row
+  // of words.
+  const HIDE_BLANKS_KEY = 'singingAssistant.score.hideBlanks';
+  function hideBlanks() {
+    try { return localStorage.getItem(HIDE_BLANKS_KEY) === '1'; } catch (err) { return false; }
+  }
+  function setHideBlanks(on) {
+    try { localStorage.setItem(HIDE_BLANKS_KEY, on ? '1' : '0'); } catch (err) { /* ignore */ }
+  }
+
   // An intro or interlude has no words to practise, so it is noise in a
   // lyrics-first view - but it is still real music, so hide rather than drop.
   function isInstrumental(line) {
@@ -262,6 +275,7 @@ const ScoreView = (() => {
 
     const notes = line.notes || [];
     const skipRests = hideRests();
+    const skipBlanks = hideBlanks();
     let phrase = null;
     // A phrase made of nothing but rests is not a phrase. A phrase does not
     // shrink - that is what moves it down whole instead of squeezing it -
@@ -284,6 +298,9 @@ const ScoreView = (() => {
       // Hidden rests are not drawn at all. Playback still sounds the pauses:
       // this is about reading the words, not about changing the music.
       if (note.deg === 0 && skipRests) return;
+      if (note.deg !== 0 && skipBlanks
+        && !(line.text || '').slice(note.cs, note.ce)) return;
+      if (note.deg !== 0 && skipBlanks && isMelismaContinuation(notes, index)) return;
 
       const col = document.createElement('button');
       col.type = 'button';
@@ -352,21 +369,23 @@ const ScoreView = (() => {
         else playNote(song, note);
       });
 
-      // Press and hold to annotate, in either mode: the common action
-      // (hearing the note) stays a plain tap.
-      let holdTimer = null;
-      const beginHold = () => {
-        holdTimer = setTimeout(() => {
-          holdTimer = null;
-          if (hooks.onAnnotate) hooks.onAnnotate(line, note.cs, note.ce);
-        }, 450);
-      };
-      const cancelHold = () => { if (holdTimer) clearTimeout(holdTimer); holdTimer = null; };
-      col.addEventListener('pointerdown', beginHold);
-      ['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => col.addEventListener(e, cancelHold));
+      // Double-tap to annotate; the common action (hearing the note) stays
+      // a single tap and stays immediate.
+      //
+      // It used to be press-and-hold, which is the same gesture the phone
+      // itself uses to select text - so the browser's own copy menu came
+      // up over the score. That is not something a page can win by
+      // cancelling events; the gesture has to be a different one.
+      // touch-action and the select rules in the stylesheet keep the
+      // second tap from being read as zoom, and keep the callout away.
+      col.addEventListener('dblclick', (event) => {
+        event.preventDefault();
+        stopPlayback();
+        if (hooks.onAnnotate) hooks.onAnnotate(line, note.cs, note.ce);
+      });
+      // Right-click does it too, where there is a mouse.
       col.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        cancelHold();
         if (hooks.onAnnotate) hooks.onAnnotate(line, note.cs, note.ce);
       });
       phrase.appendChild(col);
@@ -380,7 +399,13 @@ const ScoreView = (() => {
     playBtn.setAttribute('aria-label', I18N.t('svPlayLine'));
     playBtn.addEventListener('click', () => playLine(song, line, lineEl));
 
-    lineEl.append(strip, playBtn);
+    // Play and the line menu sit one above the other, as a matched pair:
+    // they are the two things you do to a whole line, so they read as one
+    // control rather than as a button with something tacked beside it.
+    const lineButtons = document.createElement('div');
+    lineButtons.className = 'sv-line-buttons';
+    lineButtons.appendChild(playBtn);
+    lineEl.append(strip, lineButtons);
 
     // The line's actions live behind one button next to play. It is shown
     // in BOTH modes: hiding it until edit mode is on made it unfindable -
@@ -408,7 +433,7 @@ const ScoreView = (() => {
         if (choice === 'left' && hooks.onShiftAll) hooks.onShiftAll(line, -1);
         if (choice === 'right' && hooks.onShiftAll) hooks.onShiftAll(line, 1);
       });
-      lineEl.appendChild(more);
+      lineButtons.appendChild(more);
     }
 
     const textNotes = Annotations.forLine(song, line.id).filter((a) => a.type === 'text');
@@ -564,6 +589,25 @@ const ScoreView = (() => {
         + ` (${restCount})`;
       toggle.addEventListener('click', () => {
         setHideRests(!hideRests());
+        if (hooks.onProfileChange) hooks.onProfileChange();
+      });
+      controls.appendChild(toggle);
+    }
+
+    const blankCount = (song.lines || []).reduce((n, l) => {
+      const ns = l.notes || [];
+      return n + ns.filter((x, i) => x.deg !== 0
+        && (!(l.text || '').slice(x.cs, x.ce) || isMelismaContinuation(ns, i))).length;
+    }, 0);
+    if (blankCount) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      const on = hideBlanks();
+      toggle.className = on ? 'active' : '';
+      toggle.textContent = (on ? I18N.t('svShowBlanks') : I18N.t('svHideBlanks'))
+        + ` (${blankCount})`;
+      toggle.addEventListener('click', () => {
+        setHideBlanks(!hideBlanks());
         if (hooks.onProfileChange) hooks.onProfileChange();
       });
       controls.appendChild(toggle);

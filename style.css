@@ -596,6 +596,13 @@ textarea {
 /* Each (note, character) pair is one column and one touch target. */
 .sv-col {
   flex: 0 0 auto;
+  /* A column is a target for taps, not a piece of text to select. Without
+     this, a second tap is read as zoom and a long press brings up the
+     phone's own copy menu over the score. */
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -685,13 +692,26 @@ textarea {
 .sv-range-above,
 .sv-range-below { outline: 2px dotted var(--danger); outline-offset: 1px; }
 
-.sv-play-line {
+/* The two whole-line controls, stacked and identical: play on top, the
+   line menu under it. */
+.sv-line-buttons {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sv-play-line,
+.sv-line-edit {
+  flex: 0 0 auto;
+  width: 44px;
   min-width: 44px;
+  height: 44px;
   min-height: 44px;
   margin: 0;
   padding: 0;
-  font-size: 0.9rem;
+  font-size: 1rem;
+  line-height: 1;
 }
 
 .score .zone-unknown { background: transparent; color: var(--label-2); box-shadow: none; }
@@ -727,17 +747,6 @@ textarea {
 
 /* One button per line in edit mode, sitting under play. Its actions are
    in the sheet it opens. */
-.sv-line-edit {
-  flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 36px;
-  margin: 0;
-  padding: 0;
-  font-size: 1.1rem;
-  line-height: 1;
-  border-color: var(--sep-strong);
-  color: var(--label-2);
-}
 
 /* Rows of actions in a dialog: full width, one per line, iOS-style. */
 .dlg-menu { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.2rem 0 0.6rem; }
