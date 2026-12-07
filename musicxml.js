@@ -125,6 +125,21 @@ const MusicXml = (() => {
     let beatType = 4;
     let sawKey = false;
     let sawTime = false;
+    // A song that modulates carries several <key> and <time> elements, and
+    // the app's record holds one of each. It is the FIRST that belongs
+    // there: it is the marking printed at the top of the page, and it is
+    // right for the stretch of the song before any change. Letting the
+    // running value fall through would label the whole song with whatever
+    // the last few bars happen to say -- a real score that ends "转1=E调"
+    // would come in labelled 1=E from its first note.
+    //
+    // Pitch is unaffected either way: notes are carried as MIDI and spelled
+    // against the song key, so a passage in another key still sounds right,
+    // just written with accidentals.
+    let firstFifths = null;
+    let firstTime = null;
+    let keyChanges = 0;
+    let timeChanges = 0;
     let voice = null;           // the first voice seen; the rest is accompaniment
     let staff = null;
 
@@ -145,12 +160,20 @@ const MusicXml = (() => {
       if (attributes) {
         divisions = XmlLite.numberOf(attributes, 'divisions', divisions);
         const key = XmlLite.child(attributes, 'key');
-        if (key) { fifths = XmlLite.numberOf(key, 'fifths', fifths); sawKey = true; }
+        if (key) {
+          fifths = XmlLite.numberOf(key, 'fifths', fifths);
+          sawKey = true;
+          if (firstFifths === null) firstFifths = fifths;
+          else if (fifths !== firstFifths) keyChanges++;
+        }
         const time = XmlLite.child(attributes, 'time');
         if (time) {
           beats = XmlLite.numberOf(time, 'beats', beats);
           beatType = XmlLite.numberOf(time, 'beat-type', beatType);
           sawTime = true;
+          const sig = `${beats}/${beatType}`;
+          if (firstTime === null) firstTime = sig;
+          else if (sig !== firstTime) timeChanges++;
         }
       }
 
@@ -220,10 +243,12 @@ const MusicXml = (() => {
 
     return {
       lines: out.filter((line) => line.events.length),
-      key: FIFTHS[String(fifths)] || 'C',
+      key: FIFTHS[String(firstFifths === null ? fifths : firstFifths)] || 'C',
       sawKey,
-      timeSignature: `${beats}/${beatType}`,
+      timeSignature: firstTime || `${beats}/${beatType}`,
       sawTime,
+      keyChanges,
+      timeChanges,
       explicitSystems: out.some((line, i) => i > 0 && line.newSystem),
     };
   }
@@ -270,7 +295,10 @@ const MusicXml = (() => {
       systems,
       octave_shift: octaveShift,
       page_notes: `Imported from MusicXML, part "${partName(score, part) || '?'}"`
-        + (lyricCount ? '' : ' (no lyrics in the file)'),
+        + (lyricCount ? '' : ' (no lyrics in the file)')
+        + (read.keyChanges ? ` (the file changes key ${read.keyChanges}x; `
+          + `${keyMark} is the opening marking)` : '')
+        + (read.timeChanges ? ` (the file changes time signature ${read.timeChanges}x)` : ''),
       overall_confidence: 'high',
       suggestedTitle: title || XmlLite.textOf(work, 'work-title') || XmlLite.textOf(score, 'movement-title'),
       suggestedArtist: artist || (composer ? composer.text.trim() : ''),
